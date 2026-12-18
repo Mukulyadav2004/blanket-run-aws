@@ -15,6 +15,7 @@ from blanketrun.common.topology import (
     CORS_HEADERS,
     CORS_ORIGINS,
     HTTP_FUNCTIONS,
+    LEASE_HANDLER,
     MAIN_TABLE,
     ROUTES,
     Route,
@@ -58,22 +59,28 @@ class LocalApp:
         env.apply()
         self._dynamodb = LocalDynamoDB()
         self._handlers = {}
+        # Every deployed function has a process of its own and serves one event at a time. Here they
+        # share one process, and with it Powertools' metrics and logger state, so they take turns.
+        self._turn = threading.Lock()
         self._routes = [(route, _route_pattern(route.path)) for route in ROUTES]
-        self.leases = LeaseTimers(stubs.lease)
+        self.leases = LeaseTimers(lambda event: self._invoke("LeaseFn", event))
         self.stream = StreamPoller(MAIN_TABLE.name, stubs.stream_router)
 
     def start(self) -> None:
         self._dynamodb.start()
-        for name, target in HTTP_FUNCTIONS.items():
+        for name, target in {**HTTP_FUNCTIONS, "LeaseFn": LEASE_HANDLER}.items():
             module, attribute = target.rsplit(".", 1)
-            # A Lambda instance serves one request at a time, and Powertools relies on it.
-            self._handlers[name] = (getattr(importlib.import_module(module), attribute), threading.Lock())
+            self._handlers[name] = getattr(importlib.import_module(module), attribute)
         self.stream.start()
 
     def stop(self) -> None:
         self.stream.stop()
         self.leases.stop()
         self._dynamodb.stop()
+
+    def _invoke(self, function: str, event: dict):
+        with self._turn:
+            return self._handlers[function](event, LambdaContext(function))
 
     def seed(self) -> str:
         """Create a session through the real API and return its sid."""
@@ -99,11 +106,9 @@ class LocalApp:
         else:
             return _json_response(404, {"message": "Not Found"}, cors)
 
-        handler, lock = self._handlers[route.function]
         event = _event(route, path, query, headers, match.groupdict(), body)
         try:
-            with lock:
-                result = handler(event, LambdaContext(route.function))
+            result = self._invoke(route.function, event)
         except Exception:
             logger.exception("%s failed", route.function)
             return _json_response(500, {"message": "Internal Server Error"}, cors)

@@ -1,11 +1,10 @@
 """Pickup and delivery of a claim, each in one transaction."""
 
-import os
 from datetime import timedelta
 
-from blanketrun.common.store import get_table, session_pk, to_attributes
 from blanketrun.common.timefmt import iso, utc_now
-from blanketrun.ledger.errors import BadState, ClaimNotFound, Contention, LeaseExpired
+from blanketrun.ledger.errors import BadState, Contention, LeaseExpired
+from blanketrun.ledger.operations import move_quantity, need_key, read_claim, stock_key, update_claim
 from blanketrun.ledger.tx import ConditionFailed, transact
 
 CLAIM_FIELDS = (
@@ -24,10 +23,7 @@ DELIVERABLE = ("PICKED_UP", "OVERDUE")
 
 
 def get_claim(sid: str, claim_id: str) -> dict:
-    key = {"PK": session_pk(sid), "SK": f"CLAIM#{claim_id}"}
-    item = get_table().get_item(Key=key, ConsistentRead=True).get("Item")
-    if item is None:
-        raise ClaimNotFound()
+    item = read_claim(sid, claim_id)
     return {"claim_id": claim_id, "qty": int(item["qty"]), **{k: item[k] for k in CLAIM_FIELDS if k in item}}
 
 
@@ -38,19 +34,14 @@ def pickup(sid: str, claim_id: str, delivery_lease_s: int) -> dict:
     try:
         transact(
             [
-                _update_claim(
+                update_claim(
                     sid,
                     claim_id,
                     "SET #status = :status, delivery_due_at = :due",
                     "#status = :claimed",
                     {":status": changes["status"], ":due": changes["delivery_due_at"], ":claimed": "CLAIMED"},
                 ),
-                _update(
-                    sid,
-                    f"STOCK#{claim['hub_id']}#{claim['sku']}",
-                    "SET reserved_qty = reserved_qty - :q, in_transit_qty = in_transit_qty + :q",
-                    claim["qty"],
-                ),
+                move_quantity(sid, stock_key(claim), claim["qty"], take="reserved_qty", give="in_transit_qty"),
             ]
         )
     except ConditionFailed:
@@ -66,7 +57,7 @@ def deliver(sid: str, claim_id: str) -> dict:
     try:
         transact(
             [
-                _update_claim(
+                update_claim(
                     sid,
                     claim_id,
                     "SET #status = :status, delivered_at = :at",
@@ -80,18 +71,8 @@ def deliver(sid: str, claim_id: str) -> dict:
                         ":shelter": claim["shelter_id"],
                     },
                 ),
-                _update(
-                    sid,
-                    f"STOCK#{claim['hub_id']}#{claim['sku']}",
-                    "SET in_transit_qty = in_transit_qty - :q, delivered_qty = delivered_qty + :q",
-                    claim["qty"],
-                ),
-                _update(
-                    sid,
-                    f"NEED#{claim['shelter_id']}#{claim['sku']}",
-                    "SET pledged_qty = pledged_qty - :q, delivered_qty = delivered_qty + :q",
-                    claim["qty"],
-                ),
+                move_quantity(sid, stock_key(claim), claim["qty"], take="in_transit_qty", give="delivered_qty"),
+                move_quantity(sid, need_key(claim), claim["qty"], take="pledged_qty", give="delivered_qty"),
             ]
         )
     except ConditionFailed:
@@ -100,28 +81,3 @@ def deliver(sid: str, claim_id: str) -> dict:
             raise Contention() from None
         raise BadState({"status": status}) from None
     return {**claim, **changes}
-
-
-def _update(sid: str, sk: str, expression: str, qty: int) -> dict:
-    return {
-        "Update": {
-            "TableName": os.environ["TABLE_NAME"],
-            "Key": to_attributes({"PK": session_pk(sid), "SK": sk}),
-            "UpdateExpression": expression,
-            "ExpressionAttributeValues": to_attributes({":q": qty}),
-            "ConditionExpression": "attribute_exists(PK)",
-        }
-    }
-
-
-def _update_claim(sid: str, claim_id: str, expression: str, condition: str, values: dict) -> dict:
-    return {
-        "Update": {
-            "TableName": os.environ["TABLE_NAME"],
-            "Key": to_attributes({"PK": session_pk(sid), "SK": f"CLAIM#{claim_id}"}),
-            "UpdateExpression": expression,
-            "ConditionExpression": condition,
-            "ExpressionAttributeNames": {"#status": "status"},
-            "ExpressionAttributeValues": to_attributes(values),
-        }
-    }

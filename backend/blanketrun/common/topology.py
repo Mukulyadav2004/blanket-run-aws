@@ -30,6 +30,9 @@ HTTP_FUNCTIONS = {
     "StormFn": "blanketrun.storm.handler.handler",
 }
 
+# The functions behind events.
+LEASE_HANDLER = "blanketrun.lease.handler.handler"
+
 DEFAULT_THROTTLE = (20, 40)
 EXPENSIVE_THROTTLE = (1, 2)
 

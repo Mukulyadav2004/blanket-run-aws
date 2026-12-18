@@ -20,6 +20,7 @@ from blanketrun.common.topology import (  # noqa: E402
     DEFAULT_THROTTLE,
     HTTP_FUNCTIONS,
     IDEMPOTENCY_TABLE,
+    LEASE_HANDLER,
     MAIN_TABLE,
     ROUTES,
     TableDef,
@@ -48,6 +49,9 @@ class BlanketRunStack(Stack):
         for function in http_functions.values():
             table.grant_read_write_data(function)
             idempotency_table.grant_read_write_data(function)
+
+        lease_fn = self._function("LeaseFn", LEASE_HANDLER, memory_mb=256, timeout_s=15)
+        table.grant_read_write_data(lease_fn)
 
         http_api = apigw.HttpApi(
             self,

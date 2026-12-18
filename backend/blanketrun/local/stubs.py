@@ -8,8 +8,3 @@ logger = logging.getLogger(__name__)
 def stream_router(event: dict) -> dict:  # until T12
     logger.debug("stream router stub: %d records", len(event["Records"]))
     return {"batchItemFailures": []}
-
-
-def lease(event: dict) -> dict:  # until T10/T11
-    logger.info("lease stub: %s", event)
-    return {}
