@@ -1,0 +1,70 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+
+const BUTTON = {
+  // Lamp is reserved for the one thing that is waiting for this person.
+  needsYou: 'bg-lamp text-lamp-ink hover:bg-[#ffc87f] disabled:bg-rise disabled:text-mist',
+  main: 'bg-paper text-night hover:bg-white disabled:bg-rise disabled:text-mist',
+  quiet: 'border border-line text-paper hover:bg-rise disabled:text-mist',
+}
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  look?: keyof typeof BUTTON
+  busy?: boolean
+}
+
+export function Button({ look = 'main', busy = false, className = '', disabled, children, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`min-h-12 rounded-[10px] px-4 py-2 font-semibold transition-colors ${BUTTON[look]} ${className}`}
+      disabled={disabled || busy}
+      aria-busy={busy}
+      {...rest}
+    >
+      {busy ? 'One moment…' : children}
+    </button>
+  )
+}
+
+export function Tag({ children, lamp = false }: { children: ReactNode; lamp?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-sm whitespace-nowrap ${
+        lamp ? 'border-lamp text-lamp' : 'border-line text-mist'
+      }`}
+    >
+      {children}
+    </span>
+  )
+}
+
+export const SimulatedTag = () => <Tag>SIMULATED</Tag>
+export const StaleTag = () => <Tag lamp>Stale — verify</Tag>
+
+export function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-box bg-dusk p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Feedback on something the person did, next to where they did it. */
+export function Notice({ children, problem = false }: { children: ReactNode; problem?: boolean }) {
+  return (
+    <div
+      role={problem ? 'alert' : 'status'}
+      className={`rounded-[10px] px-3 py-2 ${problem ? 'border border-lamp text-paper' : 'bg-rise text-paper'}`}
+    >
+      {children}
+    </div>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="text-mist">{children}</p>
+}

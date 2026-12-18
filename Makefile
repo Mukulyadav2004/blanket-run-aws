@@ -2,7 +2,7 @@ VENV   := $(CURDIR)/.venv
 PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
 
-.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local storm-http invariants verify
+.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web storm-http invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -46,6 +46,11 @@ deploy: build-lambda
 # Dev server on http://localhost:8787 with in-process DynamoDB. Set PORT to change the port.
 local:
 	cd backend && BLANKETRUN_LOCAL=1 $(PYTHON) -m blanketrun.local.server
+
+# The web app on http://localhost:5173, against `make local` or VITE_API_URL.
+web:
+	[ -d web/node_modules ] || npm ci --prefix web
+	cd web && npm run dev
 
 # Concurrent claims over HTTP, against `make local` or URL=<ApiUrl>.
 storm-http:

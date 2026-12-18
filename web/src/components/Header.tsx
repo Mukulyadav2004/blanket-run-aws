@@ -1,0 +1,103 @@
+import { shelterOf, viewOf, type View } from '../lib/persona'
+import { useSession } from '../lib/session'
+import { Tag } from './ui'
+
+const TABS: { view: View; label: string }[] = [
+  { view: 'volunteer', label: 'Volunteer' },
+  { view: 'desk', label: 'Shelter desk' },
+  { view: 'judge', label: 'Judge console' },
+]
+
+/** The persona to become when a tab is opened: the last one used there. */
+const lastUsed: Record<View, string> = { volunteer: 'vol:maya', desk: 'desk:a', judge: 'judge' }
+
+export function Header() {
+  const { actor, offline } = useSession()
+  lastUsed[viewOf(actor)] = actor
+  return (
+    <header className="border-b border-rise">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <img src="/icon.svg" alt="" width="30" height="30" />
+          <h1 className="text-xl font-bold">Blanket Run</h1>
+        </div>
+        <Tag>Demo data</Tag>
+        {offline && (
+          <span role="status" className="text-lamp">
+            Reconnecting…
+          </span>
+        )}
+        <div className="hidden md:block">
+          <Tabs />
+        </div>
+        <div className="ml-auto">
+          <PersonaSwitcher />
+        </div>
+      </div>
+    </header>
+  )
+}
+
+export function Tabs({ stretch = false }: { stretch?: boolean }) {
+  const { actor, setActor } = useSession()
+  return (
+    <nav aria-label="Views" className="flex gap-1">
+      {TABS.map(({ view, label }) => {
+        const current = viewOf(actor) === view
+        return (
+          <button
+            key={view}
+            type="button"
+            aria-current={current ? 'page' : undefined}
+            onClick={() => setActor(lastUsed[view])}
+            className={`min-h-12 rounded-[10px] px-3 font-semibold ${stretch ? 'flex-1' : ''} ${
+              current ? 'bg-rise text-paper' : 'text-mist hover:text-paper'
+            }`}
+          >
+            {label}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+function PersonaSwitcher() {
+  const { board, actor, setActor } = useSession()
+  return (
+    <label className="flex items-center gap-2">
+      <span className="text-mist">Acting as:</span>
+      <select
+        value={actor}
+        onChange={(event) => setActor(event.target.value)}
+        className="min-h-11 max-w-44 rounded-[10px] border border-line bg-dusk px-2 font-semibold text-ellipsis"
+      >
+        <optgroup label="Volunteers">
+          {board.volunteers.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Shelter desks">
+          {board.shelters.map((s) => (
+            <option key={s.shelter_id} value={`desk:${s.shelter_id}`}>
+              {s.name}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Judging">
+          <option value="judge">Judge</option>
+        </optgroup>
+      </select>
+    </label>
+  )
+}
+
+/** An address can name anyone. Fall back to Maya if this session has no such person. */
+export function knownActor(actor: string, volunteers: { id: string }[], shelters: { shelter_id: string }[]): boolean {
+  const view = viewOf(actor)
+  if (view === 'volunteer') return volunteers.some((v) => v.id === actor)
+  if (view === 'desk') return shelters.some((s) => s.shelter_id === shelterOf(actor))
+  return actor === 'judge'
+}

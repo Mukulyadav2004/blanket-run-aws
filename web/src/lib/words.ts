@@ -1,0 +1,23 @@
+import type { Board } from './types'
+
+const ITEMS: Record<string, [one: string, many: string]> = {
+  BLANKET_WOOL: ['blanket', 'blankets'],
+  JACKET_ADULT: ['jacket', 'jackets'],
+  JACKET_CHILD: ['kids’ jacket', 'kids’ jackets'],
+}
+
+export function itemWord(sku: string, qty: number): string {
+  const [one, many] = ITEMS[sku] ?? ['item', 'items']
+  return qty === 1 ? one : many
+}
+
+export const amount = (qty: number, sku: string) => `${qty} ${itemWord(sku, qty)}`
+
+export const shelterName = (board: Board, id: string) =>
+  board.shelters.find((s) => s.shelter_id === id)?.name ?? 'the storm shelter'
+
+export const hubName = (board: Board, id: string) =>
+  (board.hubs.find((h) => h.hub_id === id)?.name ?? 'the hub').split(' — ')[0]!
+
+export const volunteerName = (board: Board, id: string) =>
+  board.volunteers.find((v) => v.id === id)?.name ?? 'A simulated volunteer'

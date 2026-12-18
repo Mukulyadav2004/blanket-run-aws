@@ -15,7 +15,9 @@ pids=()
 make -j2 verify & pids+=($!)
 (cd infra && npx --yes aws-cdk@2 synth --quiet > /dev/null) & pids+=($!)
 if [ -f web/package.json ]; then
+  [ -d web/node_modules ] || npm ci --prefix web
   (cd web && npx tsc --noEmit) & pids+=($!)
+  (cd web && npx vitest run) & pids+=($!)
 fi
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done

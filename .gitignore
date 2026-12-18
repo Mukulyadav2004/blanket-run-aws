@@ -5,6 +5,7 @@ __pycache__/
 build/
 cdk.out/
 node_modules/
+web/dist/
 .env*
 config/env.json
 .DS_Store

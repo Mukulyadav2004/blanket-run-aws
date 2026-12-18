@@ -28,6 +28,7 @@ make test                                        # backend + infra tests
 make local                                       # API on http://localhost:8787, no AWS needed
 curl -X POST localhost:8787/sessions/<sid>/demo/storm   # 45 simulated volunteers, 10 blankets
 make storm-http                                  # the same idea over HTTP
+make web                                         # the web app on http://localhost:5173 (in a second terminal)
 make invariants SID=<sid> LOCAL=1                # check a session of the local server
 
 # once per AWS account

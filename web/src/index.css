@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Mukta', system-ui, sans-serif;
+
+  /* A winter night. Lamp is the only accent, and it always means "this needs you". */
+  --color-night: #131b2c;
+  --color-dusk: #1c2740;
+  --color-rise: #26334f;
+  --color-line: #3a4a70;
+  --color-paper: #f1efe8;
+  --color-mist: #aab6cf;
+  --color-lamp: #ffb95e;
+  --color-lamp-ink: #2a1a02;
+
+  --radius-box: 14px;
+}
+
+@layer base {
+  html {
+    background: var(--color-night);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.45;
+    color-scheme: dark;
+  }
+
+  h1,
+  h2,
+  h3 {
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  button,
+  select {
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-lamp);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
