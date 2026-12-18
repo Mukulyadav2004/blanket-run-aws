@@ -21,6 +21,8 @@ from blanketrun.common.topology import (
     RECONCILER_HANDLER,
     ROUTES,
     STREAM_HANDLER,
+    WEATHER_EVERY_MINUTES,
+    WEATHER_HANDLER,
     Route,
 )
 from blanketrun.local import env
@@ -28,6 +30,7 @@ from blanketrun.local.alerts import print_email
 from blanketrun.local.dynamodb import LocalDynamoDB
 from blanketrun.local.invoke import invoke_async
 from blanketrun.local.lease import LeaseWorkflows
+from blanketrun.local.schedule import Schedule
 from blanketrun.local.stream import StreamPoller
 
 logger = logging.getLogger(__name__)
@@ -58,7 +61,8 @@ def _route_pattern(path: str) -> re.Pattern:
 
 
 class LocalApp:
-    def __init__(self):
+    def __init__(self, weather: bool = False):
+        """With weather=True, WeatherFn runs on its schedule and calls the real Open-Meteo. Tests leave it off."""
         if not env.enabled():
             raise RuntimeError(f"Local mode needs {env.FLAG}=1")
         env.apply()
@@ -71,6 +75,9 @@ class LocalApp:
         self._routes = [(route, _route_pattern(route.path)) for route in ROUTES]
         self.leases = LeaseWorkflows(lambda event: self._invoke("LeaseFn", event))
         self.stream = StreamPoller(MAIN_TABLE.name, lambda event: self._invoke("StreamRouterFn", event))
+        self.weather = (
+            Schedule(WEATHER_EVERY_MINUTES * 60, lambda: self._invoke("WeatherFn", {})) if weather else None
+        )
 
     def start(self) -> None:
         self._dynamodb.start()
@@ -79,6 +86,7 @@ class LocalApp:
             "LeaseFn": LEASE_HANDLER,
             "ReconcilerFn": RECONCILER_HANDLER,
             "StreamRouterFn": STREAM_HANDLER,
+            "WeatherFn": WEATHER_HANDLER,
         }
         for name, target in functions.items():
             module, attribute = target.rsplit(".", 1)
@@ -88,8 +96,12 @@ class LocalApp:
         ports.start_reconcile = self._start_reconcile
         ports.alert = print_email
         self.stream.start()
+        if self.weather:
+            self.weather.start()
 
     def stop(self) -> None:
+        if self.weather:
+            self.weather.stop()
         self.stream.stop()
         self.leases.stop()
         for thread in self._background:

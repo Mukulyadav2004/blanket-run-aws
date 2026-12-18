@@ -20,7 +20,8 @@
 - **T21, used board:** if anything has already happened on the board, the story resets it first. The play bar says so before the click.
 - **T21, viewer joins in:** if the viewer answers Maya's card before the story does, that answer counts, even a "no".
 - **T22, tally:** "delivered" and "returned" count items, "refused" counts claims, "redirected" counts the items whose volunteer accepted a reroute. Refusals are stored in two META counters, real and simulated, so the simulated share can be shown. Every refused attempt counts, including a retry of the same claim. A reset sets the tally back to zero.
-- **T25, banner before WeatherFn:** the Code Frost banner is in the app, but its 6 °C comes from the pune-coldwave scenario and is tagged SIMULATED. Assumed: Code Frost means 10 °C or below, the IMD cold-wave level for the plains. WeatherFn, the schedule and the multiplier are still to do, so T25 stays open.
+- **T25, Code Frost:** it is on when the coldest hour of the next 24 is 10 °C or below, the IMD cold-wave level for the plains. WeatherFn reads Open-Meteo every 30 minutes. If a run fails, or no run succeeded for 90 minutes, the banner says "Weather unavailable" and the multiplier is off.
+- **T25, multiplier:** Code Frost multiplies every option's score by 1.5. It applies to all shelters alike, so it raises the stored score but never changes which shelter is suggested.
 - **T24, what sends an email:** a late delivery, a claim timer that failed, and a surplus that no other shelter can take. An expired pickup sends nothing, because the stock goes back by itself. Simulated claims never send one. An email that cannot be sent is logged and counted (`AlertFailed`), and the work goes on.
 - **T24, address:** `make deploy ALERT_EMAIL=...` subscribes the coordinator. The address is never stored in the repo. Without it, later deploys remove the subscription.
 

@@ -37,7 +37,7 @@ class _RequestHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    app = LocalApp()
+    app = LocalApp(weather=True)
     server = LocalServer(int(os.environ.get("PORT", "8787")), app)  # bind first: fail fast if the port is taken
     app.start()
     try:

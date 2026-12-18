@@ -9,6 +9,8 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_lambda_destinations as destinations
 from aws_cdk import aws_lambda_event_sources as event_sources
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_scheduler as scheduler
+from aws_cdk import aws_scheduler_targets as scheduler_targets
 from aws_cdk import aws_sns as sns
 from aws_cdk import aws_sns_subscriptions as subscriptions
 from aws_cdk import aws_sqs as sqs
@@ -39,6 +41,8 @@ from blanketrun.common.topology import (  # noqa: E402
     STREAM_ENTITY_TYPES,
     STREAM_HANDLER,
     STREAM_RETRIES,
+    WEATHER_EVERY_MINUTES,
+    WEATHER_HANDLER,
     TableDef,
 )
 
@@ -84,6 +88,7 @@ class BlanketRunStack(Stack):
         for function in (lease_fn, reconciler_fn):
             function.add_environment("ALERT_TOPIC_ARN", alerts.topic_arn)
             alerts.grant_publish(function)
+        self._weather(table)
         self._stream_router(table, self._lease_workflow(lease_fn), reconciler_fn)
 
         http_api = apigw.HttpApi(
@@ -124,6 +129,17 @@ class BlanketRunStack(Stack):
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
 
+    def _weather(self, table: dynamodb.Table) -> None:
+        # Long enough for two tries at the forecast.
+        weather_fn = self._function("WeatherFn", WEATHER_HANDLER, memory_mb=256, timeout_s=20)
+        table.grant(weather_fn, "dynamodb:PutItem")
+        scheduler.Schedule(
+            self,
+            "WeatherSchedule",
+            schedule=scheduler.ScheduleExpression.rate(Duration.minutes(WEATHER_EVERY_MINUTES)),
+            target=scheduler_targets.LambdaInvoke(weather_fn, retry_attempts=2),
+        )
+
     def _alerts(self) -> sns.Topic:
         """Emails for the coordinator. The address is given at deploy time, so it never enters the repo."""
         topic = sns.Topic(self, "Alerts", display_name="Blanket Run", enforce_ssl=True)
@@ -141,7 +157,7 @@ class BlanketRunStack(Stack):
             "ReconcilerFn", RECONCILER_HANDLER, memory_mb=1024, timeout_s=30, code=self._ai_code
         )
         self._allow_ai(reconciler_fn)
-        table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:PutItem")
+        table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem")
         dead_letters = sqs.Queue(self, "ReconcilerDlq", retention_period=Duration.days(14), enforce_ssl=True)
         reconciler_fn.configure_async_invoke(
             retry_attempts=2, on_failure=destinations.SqsDestination(dead_letters)

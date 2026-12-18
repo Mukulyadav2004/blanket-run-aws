@@ -8,8 +8,7 @@ from blanketrun.common.timefmt import iso
 
 NAME = "pune-coldwave"
 CITY = "pune"
-# Part of the story, not a measurement. T25 replaces it with a real reading.
-WEATHER = {"city": "Pune", "temp_c": 6, "simulated": True}
+PLACE = {"city": CITY, "name": "Pune", "lat": 18.52, "lon": 73.86}  # where WeatherFn looks up the forecast
 # Ids match claim.volunteer_id and the X-Actor header.
 VOLUNTEERS = [
     {"id": f"vol:{name.lower()}", "name": name}

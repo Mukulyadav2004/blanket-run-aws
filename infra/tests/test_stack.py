@@ -211,3 +211,16 @@ def test_the_coordinators_address_is_given_at_deploy_time(template, tmp_path):
     with_address.has_resource_properties(
         "AWS::SNS::Subscription", {"Protocol": "email", "Endpoint": "coordinator@example.org"}
     )
+
+
+def test_the_weather_is_fetched_every_half_hour(template):
+    [schedule] = template.find_resources("AWS::Scheduler::Schedule").values()
+    assert schedule["Properties"]["ScheduleExpression"] == "rate(30 minutes)"
+    assert "WeatherFn" in json.dumps(schedule["Properties"]["Target"]["Arn"])
+    [policy] = [
+        policy["Properties"]["PolicyDocument"]
+        for name, policy in template.find_resources("AWS::IAM::Policy").items()
+        if name.startswith("WeatherFn")
+    ]
+    actions = [statement["Action"] for statement in policy["Statement"] if "dynamodb" in json.dumps(statement)]
+    assert actions == ["dynamodb:PutItem"]

@@ -51,7 +51,7 @@ Each task is self-contained: files + definition of done (DoD).
 ## Block F: reach (cut order if late: T26, T25, T24, T23)
 - [ ] T23 AppSync Events + polling fallback + Live/Polling badge.
 - [x] T24 SNS coordinator alerts (none for simulated claims).
-- [ ] T25 WeatherFn + Scheduler + Code Frost banner + multiplier.
+- [x] T25 WeatherFn + Scheduler + Code Frost banner + multiplier.
 - [ ] T26 CloudWatch dashboard + DLQ + weather alarms.
 
 ## Block G: proof (Sunday, docs only)

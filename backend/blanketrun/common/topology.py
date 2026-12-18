@@ -34,11 +34,14 @@ HTTP_FUNCTIONS = {
 LEASE_HANDLER = "blanketrun.lease.handler.handler"
 STREAM_HANDLER = "blanketrun.stream.handler.handler"
 RECONCILER_HANDLER = "blanketrun.reroute.handler.handler"
+WEATHER_HANDLER = "blanketrun.weather.handler.handler"
 
 # The stream delivers only rows of these types. Audit, storm and session rows never reach the router.
 STREAM_ENTITY_TYPES = ["HUB_STOCK", "SHELTER_NEED", "CLAIM", "REROUTE"]
 STREAM_BATCH_SIZE = 100
 STREAM_RETRIES = 3
+
+WEATHER_EVERY_MINUTES = 30
 
 AI_PARAMETER = "/blanketrun/ai_enabled"  # the operator's kill switch for AI wording
 

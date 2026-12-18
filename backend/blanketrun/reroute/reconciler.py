@@ -16,8 +16,10 @@ from botocore.exceptions import ClientError
 from blanketrun.common import alerts
 from blanketrun.common.store import get_table, load_session, session_pk
 from blanketrun.common.timefmt import iso, utc_now
+from blanketrun.common.weather import load_weather
 from blanketrun.reroute.scorer import Option, pick_excess, rank_options
 from blanketrun.reroute.wording import Plan, plan_reroute
+from blanketrun.scenarios import SCENARIOS
 
 logger = Logger()
 
@@ -32,7 +34,10 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
 
     Safe to repeat: a claim with a live proposal is left alone, and proposal ids are deterministic.
     """
-    session = _Session(load_session(get_table(), sid), sku, utc_now())
+    items = load_session(get_table(), sid)
+    if not items:
+        return []  # the session expired
+    session = _Session(items, sku, utc_now())
     need = session.needs.get(shelter_id)
     if need is None or need["open_qty"] >= 0:
         return []  # solved in the meantime
@@ -66,7 +71,7 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
         )
         chosen = options[plan.choice]
         reroute_id = _proposal_id(sid, claim["claim_id"], version, session.superseded(claim, version))
-        if _put(_proposal(sid, reroute_id, claim, version, chosen, plan, session.now)):
+        if _put(_proposal(sid, reroute_id, claim, version, chosen, plan, session)):
             session.promised[chosen.shelter_id] += claim["qty"]
             created.append(reroute_id)
             with single_metric(
@@ -89,7 +94,9 @@ class _Session:
             return {row["SK"].split("#", 1)[1]: row for row in rows(entity_type)}
 
         self.now = now
-        self.ai_enabled = any(row["ai_enabled"] for row in rows("SESSION"))
+        [meta] = rows("SESSION")
+        self.ai_enabled = meta["ai_enabled"]
+        self.code_frost = load_weather(SCENARIOS[meta["scenario"]].PLACE, now)["code_frost"]
         self.hubs, self.shelters = by_id("HUB"), by_id("SHELTER")
         self.needs = {row["shelter_id"]: row for row in rows("SHELTER_NEED") if row["sku"] == sku}
         self.claims = [
@@ -125,7 +132,14 @@ class _Session:
             for shelter_id, shelter in self.shelters.items()
             if shelter_id != claim["shelter_id"] and shelter_id in self.needs
         ]
-        return rank_options(qty=claim["qty"], hub=hub, source=source, candidates=candidates, now=self.now)
+        return rank_options(
+            qty=claim["qty"],
+            hub=hub,
+            source=source,
+            candidates=candidates,
+            now=self.now,
+            code_frost=self.code_frost,
+        )
 
 
 def _proposal_id(sid: str, claim_id: str, need_version: int, superseded: int) -> str:
@@ -138,7 +152,7 @@ def _proposal_id(sid: str, claim_id: str, need_version: int, superseded: int) ->
 
 
 def _proposal(
-    sid: str, reroute_id: str, claim: dict, need_version: int, target: Option, plan: Plan, now: datetime
+    sid: str, reroute_id: str, claim: dict, need_version: int, target: Option, plan: Plan, session: _Session
 ) -> dict:
     return {
         "PK": session_pk(sid),
@@ -155,12 +169,13 @@ def _proposal(
         "need_version": need_version,
         "detour_km": _decimal(target.detour_km),
         "score": _decimal(target.score),
+        "code_frost": session.code_frost,
         "stale": target.stale,
         "decision_source": plan.source,
         "rationale": plan.rationale,
         "volunteer_message": plan.volunteer_message,
-        "created_at": iso(now),
-        "expires_at": iso(now + PROPOSAL_LIFETIME),
+        "created_at": iso(session.now),
+        "expires_at": iso(session.now + PROPOSAL_LIFETIME),
     }
 
 

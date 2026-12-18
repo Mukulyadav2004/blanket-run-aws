@@ -179,8 +179,3 @@ def test_a_refusal_that_cannot_be_counted_is_still_a_refusal(local, sid, monkeyp
     body = {"hub_id": "alpha", "shelter_id": "b", "sku": SKU, "qty": 26}
     status, answer = call(local, "POST", f"/sessions/{sid}/claims", body, "vol:sana", **{"Idempotency-Key": "k"})
     assert (status, answer["code"]) == (409, "OUT_OF_STOCK")
-
-
-def test_the_board_says_how_cold_it_is_and_that_the_reading_is_simulated(local, sid):
-    weather = call(local, "GET", f"/sessions/{sid}/board")[1]["weather"]
-    assert weather == {"city": "Pune", "temp_c": 6, "simulated": True, "code_frost": True}

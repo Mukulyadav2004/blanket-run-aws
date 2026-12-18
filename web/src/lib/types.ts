@@ -118,9 +118,9 @@ export interface Tally {
 
 export interface Weather {
   city: string
-  temp_c: number
+  /** The coldest hour of the next 24, or null when the weather is unavailable. */
+  low_c: number | null
   code_frost: boolean
-  simulated: boolean
 }
 
 export interface Board {
