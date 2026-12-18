@@ -1,0 +1,96 @@
+import json
+
+import pytest
+
+from blanketrun.api.board import build_board
+from blanketrun.common.store import get_table, load_meta, load_session
+from blanketrun.common.timefmt import utc_now
+from blanketrun.ledger import claims
+from blanketrun.ledger.errors import Contention
+from blanketrun.local.app import LocalApp
+from blanketrun.storm import runner
+from blanketrun.storm.runner import run_storm
+
+SID = "abcd1234"
+
+
+@pytest.fixture
+def local(monkeypatch):
+    """Threads need local mode: its lock makes moto safe to call concurrently."""
+    monkeypatch.setenv("BLANKETRUN_LOCAL", "1")
+    app = LocalApp()
+    app.start()
+    yield app
+    app.stop()
+
+
+def storm(local, sid, **body):
+    response = local.request("POST", f"/sessions/{sid}/demo/storm", body=json.dumps(body))
+    return response.status, json.loads(response.body)
+
+
+def test_default_storm_commits_exactly_the_stock(local):
+    sid = local.seed()
+    status, report = storm(local, sid)
+    assert status == 200
+    assert (report["committed"], report["out_of_stock"], report["other"]) == (10, 35, {})
+    assert (report["replays"], report["replays_ok"]) == (5, 5)
+    assert report["passed"] and all(i["ok"] for i in report["invariants"]), report["invariants"]
+    assert 0 < report["p50_ms"] <= report["p95_ms"]
+
+    items = load_session(get_table(), sid)
+    assert sum(i["entity_type"] == "STORM_RUN" for i in items) == 1
+    simulated = [i for i in items if i["entity_type"] == "CLAIM" and i["simulated"]]
+    assert len(simulated) == 10
+    assert all(i["volunteer_id"].startswith("vol:sim-") for i in simulated)
+
+
+def test_board_shows_only_the_latest_storm(local):
+    sid = local.seed()
+    storm(local, sid, unique=4, stock=2, replays=1)
+    _, latest = storm(local, sid, unique=4, stock=3, replays=1)
+    board = build_board(sid, load_session(get_table(), sid), utc_now())
+    place = f"storm-{latest['run_id']}"
+    assert [h["hub_id"] for h in board["hubs"]] == ["alpha", place]
+    assert {s["hub_id"] for s in board["stock"]} == {"alpha", place}
+    assert sum(c["simulated"] for c in board["claims"]) == 3
+    assert len(board["shelters"]) == 4
+
+
+def test_more_stock_than_volunteers(local):
+    _, report = storm(local, local.seed(), unique=3, stock=5, replays=5)
+    assert (report["committed"], report["out_of_stock"], report["replays_ok"]) == (3, 0, 3)
+    assert report["passed"], report["invariants"]
+
+
+def test_storm_input_is_checked(local):
+    sid = local.seed()
+    assert storm(local, sid, unique=65)[0] == 400
+    assert storm(local, sid, stock=0)[0] == 400
+    assert storm(local, "nope0000")[0] == 404
+
+
+def test_storm_reports_failure_when_replays_are_not_idempotent(session, monkeypatch):
+    """The report must be able to fail. One volunteer, so no threads race on plain moto."""
+    original = runner.commit_claim
+    monkeypatch.setattr(runner, "commit_claim", lambda cmd: original({**cmd, "idem_key": runner.uuid.uuid4().hex}))
+    report = run_storm(load_meta(SID), SID, unique=1, replays=1, stock=2)
+    assert report["passed"] is False
+    assert report["replays_ok"] == 0
+
+
+def test_storm_retries_contention_like_a_client(session, monkeypatch):
+    original, calls = claims.commit_claim, []
+
+    def contended_once(cmd):
+        calls.append(cmd["idem_key"])
+        if len(calls) == 1:
+            raise Contention(conflicts=8)
+        return original(cmd)
+
+    monkeypatch.setattr(runner, "commit_claim", contended_once)
+    monkeypatch.setattr(runner, "CLIENT_RETRY_DELAY_S", 0)
+    report = run_storm(load_meta(SID), SID, unique=1, replays=0, stock=1)
+    assert calls[0] == calls[1]
+    assert (report["committed"], report["conflict_retries"]) == (1, 8)
+    assert report["passed"], report["invariants"]

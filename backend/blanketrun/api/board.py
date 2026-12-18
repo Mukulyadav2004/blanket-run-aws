@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from blanketrun.common.timefmt import iso
 from blanketrun.scenarios import SCENARIOS
+from blanketrun.storm.ids import is_storm_place
 
 # entity_type -> (board list, id attribute taken from the sort key)
 SECTIONS = {
@@ -20,6 +21,18 @@ def _plain(value):
     if isinstance(value, Decimal):
         return int(value) if value == value.to_integral_value() else float(value)
     return value
+
+
+def _without_old_storms(items: list[dict]) -> list[dict]:
+    """Keep only the rows of the latest storm. Run ids sort by time."""
+    storm_hubs = [i["SK"].split("#", 1)[1] for i in items if i["entity_type"] == "HUB"]
+    latest = max(filter(is_storm_place, storm_hubs), default=None)
+
+    def is_old(item: dict) -> bool:
+        place = item["SK"].split("#")[1] if item["entity_type"] == "HUB" else item.get("hub_id") or item.get("shelter_id")
+        return place is not None and is_storm_place(place) and place != latest
+
+    return [item for item in items if not is_old(item)]
 
 
 def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
@@ -40,7 +53,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
         "claims": [],
         "reroutes": [],
     }
-    for item in items:
+    for item in _without_old_storms(items):
         section = SECTIONS.get(item["entity_type"])
         if section is None:
             continue

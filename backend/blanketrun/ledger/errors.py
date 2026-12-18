@@ -4,9 +4,10 @@ class LedgerError(Exception):
     code = "LEDGER"
     message = "The action was refused."
 
-    def __init__(self, live: dict | None = None):
+    def __init__(self, live: dict | None = None, conflicts: int = 0):
         super().__init__(self.message)
         self.live = live
+        self.conflicts = conflicts  # transaction conflicts met before the refusal
 
 
 class OutOfStock(LedgerError):

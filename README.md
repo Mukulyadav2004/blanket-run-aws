@@ -9,6 +9,11 @@ Built for the WeMakeDevs x AWS Winter Hacks (Dec 17–20, 2026).
 - Claude Code (Anthropic): implementation, from `docs/TASKS.md`.
 - Claude: spec review.
 
+## Honest limits
+
+- Local mode runs one DynamoDB call at a time, so it never produces a real `TransactionConflict`. The unit tests inject conflicts to cover the retries; only the deployed storm shows real contention.
+- The storm over HTTP sends at most 8 requests at once, because a new AWS account can run only a few Lambdas at the same time.
+
 ## Setup
 
 Prerequisites: Python 3.12, Node.js (for `npx aws-cdk`), and AWS credentials. Docker is not needed.
@@ -18,6 +23,8 @@ make setup                                       # create .venv and install dev 
 make test                                        # backend + infra tests
 
 make local                                       # API on http://localhost:8787, no AWS needed
+curl -X POST localhost:8787/sessions/<sid>/demo/storm   # 45 simulated volunteers, 10 blankets
+make storm-http                                  # the same idea over HTTP
 make invariants SID=<sid> LOCAL=1                # check a session of the local server
 
 # once per AWS account

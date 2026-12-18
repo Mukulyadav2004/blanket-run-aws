@@ -56,6 +56,7 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/claims",
         "POST /sessions/{sid}/claims/{id}/pickup",
         "POST /sessions/{sid}/claims/{id}/deliver",
+        "POST /sessions/{sid}/demo/storm",
     }
     template.has_resource_properties(
         "AWS::ApiGatewayV2::Stage",
@@ -64,5 +65,9 @@ def test_http_api_routes_and_throttling(template):
             "DefaultRouteSettings": Match.object_like(
                 {"ThrottlingRateLimit": 20, "ThrottlingBurstLimit": 40}
             ),
+            "RouteSettings": {
+                route: {"ThrottlingRateLimit": 1, "ThrottlingBurstLimit": 2}
+                for route in ("POST /sessions", "POST /sessions/{sid}/demo/storm")
+            },
         },
     )

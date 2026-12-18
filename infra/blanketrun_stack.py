@@ -17,6 +17,7 @@ from blanketrun.common.topology import (  # noqa: E402
     CORS_EXPOSE_HEADERS,
     CORS_HEADERS,
     CORS_ORIGINS,
+    DEFAULT_THROTTLE,
     HTTP_FUNCTIONS,
     IDEMPOTENCY_TABLE,
     MAIN_TABLE,
@@ -32,31 +33,21 @@ class BlanketRunStack(Stack):
         table = self._table(MAIN_TABLE)
         idempotency_table = self._table(IDEMPOTENCY_TABLE)
 
-        api_fn = lambda_.Function(
-            self,
-            "ApiFn",
-            runtime=lambda_.Runtime.PYTHON_3_12,
-            architecture=lambda_.Architecture.ARM_64,
-            handler=HTTP_FUNCTIONS["ApiFn"],
-            code=lambda_.Code.from_asset(code_path),
-            memory_size=512,
-            timeout=Duration.seconds(15),
-            tracing=lambda_.Tracing.ACTIVE,
-            log_group=logs.LogGroup(
-                self,
-                "ApiFnLogs",
-                retention=logs.RetentionDays.ONE_WEEK,
-                removal_policy=RemovalPolicy.DESTROY,
-            ),
-            environment={
-                "TABLE_NAME": table.table_name,
-                "IDEMPOTENCY_TABLE": idempotency_table.table_name,
-                "POWERTOOLS_SERVICE_NAME": "blanketrun",
-                "LOG_LEVEL": "INFO",
-            },
-        )
-        table.grant_read_write_data(api_fn)
-        idempotency_table.grant_read_write_data(api_fn)
+        self._environment = {
+            "TABLE_NAME": table.table_name,
+            "IDEMPOTENCY_TABLE": idempotency_table.table_name,
+            "POWERTOOLS_SERVICE_NAME": "blanketrun",
+            "LOG_LEVEL": "INFO",
+        }
+        self._code = lambda_.Code.from_asset(code_path)
+        http_functions = {
+            "ApiFn": self._function("ApiFn", HTTP_FUNCTIONS["ApiFn"], memory_mb=512, timeout_s=15),
+            # 1769 MB is one full vCPU, for the storm's threads.
+            "StormFn": self._function("StormFn", HTTP_FUNCTIONS["StormFn"], memory_mb=1769, timeout_s=60),
+        }
+        for function in http_functions.values():
+            table.grant_read_write_data(function)
+            idempotency_table.grant_read_write_data(function)
 
         http_api = apigw.HttpApi(
             self,
@@ -69,23 +60,52 @@ class BlanketRunStack(Stack):
                 expose_headers=CORS_EXPOSE_HEADERS,
             ),
         )
-        http_api.add_stage(
+        stage = http_api.add_stage(
             "DefaultStage",
             stage_name="$default",
             auto_deploy=True,
-            throttle=apigw.ThrottleSettings(rate_limit=20, burst_limit=40),
+            throttle=apigw.ThrottleSettings(rate_limit=DEFAULT_THROTTLE[0], burst_limit=DEFAULT_THROTTLE[1]),
         )
-        integrations = {"ApiFn": HttpLambdaIntegration("ApiIntegration", api_fn)}
+        integrations = {
+            name: HttpLambdaIntegration(f"{name}Integration", function) for name, function in http_functions.items()
+        }
+        route_settings = {}
         for route in ROUTES:
-            http_api.add_routes(
+            added = http_api.add_routes(
                 path=route.path,
                 methods=[apigw.HttpMethod[route.method]],
                 integration=integrations[route.function],
             )
+            if route.throttle:
+                rate, burst = route.throttle
+                key = f"{route.method} {route.path}"
+                route_settings[key] = {"ThrottlingRateLimit": rate, "ThrottlingBurstLimit": burst}
+                stage.node.add_dependency(*added)  # route settings need the route to exist
+        stage.node.default_child.route_settings = route_settings
 
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
+
+    def _function(self, name: str, handler: str, *, memory_mb: int, timeout_s: int) -> lambda_.Function:
+        return lambda_.Function(
+            self,
+            name,
+            runtime=lambda_.Runtime.PYTHON_3_12,
+            architecture=lambda_.Architecture.ARM_64,
+            handler=handler,
+            code=self._code,
+            memory_size=memory_mb,
+            timeout=Duration.seconds(timeout_s),
+            tracing=lambda_.Tracing.ACTIVE,
+            log_group=logs.LogGroup(
+                self,
+                f"{name}Logs",
+                retention=logs.RetentionDays.ONE_WEEK,
+                removal_policy=RemovalPolicy.DESTROY,
+            ),
+            environment=self._environment,
+        )
 
     def _table(self, table: TableDef) -> dynamodb.Table:
         def key(name: str) -> dynamodb.Attribute:

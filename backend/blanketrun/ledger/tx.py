@@ -18,9 +18,10 @@ RETRYABLE = {"TransactionConflict", "ThrottlingError", "ProvisionedThroughputExc
 class ConditionFailed(Exception):
     """At least one condition was false. `reasons` has one entry per transaction item, in order."""
 
-    def __init__(self, reasons: list[dict]):
+    def __init__(self, reasons: list[dict], conflicts: int):
         super().__init__("Transaction condition failed")
         self.reasons = reasons
+        self.conflicts = conflicts
 
     def failed(self, index: int) -> bool:
         return self.reasons[index].get("Code") == "ConditionalCheckFailed"
@@ -43,10 +44,10 @@ def transact(items: list[dict]) -> int:
             reasons = error.response.get("CancellationReasons", [])
             codes = {reason.get("Code") for reason in reasons}
             if "ConditionalCheckFailed" in codes:
-                raise ConditionFailed(reasons) from None
+                raise ConditionFailed(reasons, attempt) from None
             if not codes & RETRYABLE:
                 raise
         count("ClaimConflictRetry")
         if attempt < MAX_ATTEMPTS - 1:
             time.sleep(random.uniform(0, min(MAX_DELAY_S, BASE_DELAY_S * 2**attempt)))  # full jitter
-    raise Contention()
+    raise Contention(conflicts=MAX_ATTEMPTS)

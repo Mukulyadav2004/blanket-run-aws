@@ -18,20 +18,28 @@ class Route(NamedTuple):
     method: str
     path: str
     function: str
+    throttle: tuple[int, int] | None = None  # (requests per second, burst), if not the default
 
 
 MAIN_TABLE = TableDef("BlanketRunTable", "PK", "SK", "ttl", stream="NEW_AND_OLD_IMAGES")
 IDEMPOTENCY_TABLE = TableDef("BlanketRunIdempotency", "id", None, "expiration")
 
 # Function name -> Lambda handler, for the functions behind the HTTP API.
-HTTP_FUNCTIONS = {"ApiFn": "blanketrun.api.handler.handler"}
+HTTP_FUNCTIONS = {
+    "ApiFn": "blanketrun.api.handler.handler",
+    "StormFn": "blanketrun.storm.handler.handler",
+}
+
+DEFAULT_THROTTLE = (20, 40)
+EXPENSIVE_THROTTLE = (1, 2)
 
 ROUTES = [
-    Route("POST", "/sessions", "ApiFn"),
+    Route("POST", "/sessions", "ApiFn", EXPENSIVE_THROTTLE),
     Route("GET", "/sessions/{sid}/board", "ApiFn"),
     Route("POST", "/sessions/{sid}/claims", "ApiFn"),
     Route("POST", "/sessions/{sid}/claims/{id}/pickup", "ApiFn"),
     Route("POST", "/sessions/{sid}/claims/{id}/deliver", "ApiFn"),
+    Route("POST", "/sessions/{sid}/demo/storm", "StormFn", EXPENSIVE_THROTTLE),
 ]
 
 CORS_ORIGINS = ["http://localhost:5173"]

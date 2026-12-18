@@ -126,6 +126,8 @@ def _refusal(failure: ConditionFailed) -> Exception:
     for index, attribute, error in ((0, "available_qty", OutOfStock), (2, "open_qty", NeedFilled)):
         if failure.failed(index):
             current = failure.current_item(index)
-            # A missing row also fails the condition, but then there is no item to report.
-            return error({attribute: int(current[attribute]["N"])}) if current else UnknownItem()
+            if not current:  # a missing row fails the condition too
+                return UnknownItem()
+            live = {attribute: int(current[attribute]["N"])}
+            return error(live, failure.conflicts)
     return failure
