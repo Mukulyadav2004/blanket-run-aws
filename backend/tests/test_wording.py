@@ -44,7 +44,13 @@ def model(monkeypatch):
 
 def plan(session_flag=True, seconds=10, options=(SWARGATE, HADAPSAR)):
     return plan_reroute(
-        list(options), sku="BLANKET_WOOL", qty=15, shelter_names=NAMES, session_flag=session_flag, seconds=seconds
+        list(options),
+        sku="BLANKET_WOOL",
+        qty=15,
+        source_name="Shivajinagar Night Shelter",
+        shelter_names=NAMES,
+        session_flag=session_flag,
+        seconds=seconds,
     )
 
 
@@ -60,25 +66,51 @@ def test_the_model_may_prefer_another_option(model):
     assert (plan().choice, plan().source) == (1, "BEDROCK_NOVA")
 
 
+@pytest.fixture
+def reasons(monkeypatch):
+    """The reason dimension of every AiFallback metric."""
+    counted = []
+
+    class Metric:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def add_dimension(self, name, value):
+            assert name == "reason"
+            counted.append(value)
+
+    monkeypatch.setattr(wording, "single_metric", lambda name, **_: Metric())
+    return counted
+
+
+def test_the_shelter_being_left_may_be_named(model, reasons):
+    model.reply = answer(message="Shivajinagar full hai, Swargate ko 15 blankets chahiye!")
+    assert plan().source == "BEDROCK_NOVA"
+    assert reasons == []
+
+
 @pytest.mark.parametrize(
-    "reply",
+    ("reply", "reason"),
     [
-        answer(choice=2),
-        answer(message="Yerawada Shelter ko blankets chahiye!"),
-        answer(message="Swargate chalo, ya phir hadapsar chale jao."),
-        answer(rationale="Closer than Yerawada, and critical."),
-        answer(message="Swargate ko 40 blankets chahiye, jaldi!"),
-        None,
-        RuntimeError("AccessDeniedException"),
+        (answer(choice=2), "bad_choice"),
+        (answer(message="Yerawada Shelter ko blankets chahiye!"), "foreign_name"),
+        (answer(message="Swargate chalo, ya phir hadapsar chale jao."), "foreign_name"),
+        (answer(rationale="Closer than Yerawada, and critical."), "foreign_name"),
+        (answer(message="Swargate ko 40 blankets chahiye, jaldi!"), "bad_number"),
+        (None, "error"),
+        (RuntimeError("AccessDeniedException"), "error"),
     ],
-    ids=["out of range", "foreign shelter", "another option", "in the rationale", "wrong number", "nothing", "error"],
 )
-def test_a_bad_answer_falls_back_to_the_template(model, reply):
+def test_a_bad_answer_falls_back_to_the_template(model, reasons, reply, reason):
     model.reply = reply
     result = plan()
     assert len(model.prompts) == 1
     assert (result.choice, result.source) == (0, FALLBACK)
     assert SWARGATE.name in result.volunteer_message
+    assert reasons == [reason]
 
 
 def test_a_choice_the_schema_forbids_never_becomes_an_answer():
@@ -86,16 +118,17 @@ def test_a_choice_the_schema_forbids_never_becomes_an_answer():
         answer(choice=3)
 
 
-def test_a_slow_model_is_given_up_on(model):
+def test_a_slow_model_is_given_up_on(model, reasons):
     release = threading.Event()
     model.reply = lambda: release.wait(10) and answer()
     assert plan(seconds=0.05).source == FALLBACK
     model.reply = answer()
     assert plan().source == "BEDROCK_NOVA"  # the hanging call does not block the next one
     release.set()
+    assert reasons == ["timeout"]
 
 
-def test_the_model_is_never_called_when_ai_is_off(model, monkeypatch):
+def test_the_model_is_never_called_when_ai_is_off(model, reasons, monkeypatch):
     assert plan(session_flag=False).source == FALLBACK
     assert plan(seconds=0).source == FALLBACK
     model.kill_switch = "false"
@@ -106,8 +139,10 @@ def test_the_model_is_never_called_when_ai_is_off(model, monkeypatch):
 
     monkeypatch.setattr(wording.parameters, "get_parameter", unreadable)
     assert plan().source == FALLBACK
-    monkeypatch.setenv("AI_AVAILABLE", "false")
+    assert reasons == ["kill_switch", "timeout", "kill_switch", "kill_switch"]
+    monkeypatch.setenv("AI_AVAILABLE", "false")  # not deployed at all, so nothing to count
     assert plan().source == FALLBACK
+    assert len(reasons) == 4
     assert model.prompts == []
 
 

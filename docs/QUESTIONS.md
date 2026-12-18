@@ -8,10 +8,13 @@
 - **T14, no repeat:** a claim whose proposal was declined or expired is not proposed again until the shelter desk edits the need again.
 - **T14, nothing fits:** if no claim fits the surplus, or no shelter can take a claim, the reconciler only logs a warning. A coordinator alert would belong to T24.
 - **T14, overlapping proposals:** quantities of live proposals count as already promised to their target, so two proposals never rely on the same need.
-- **T15, who may answer:** any caller can accept or decline a proposal, and pick up or deliver any claim, because the demo has no login. Should these actions require `X-Actor` to match the claim's volunteer?
-- **T15, need raised again:** if shelter A asks for blankets again while a proposal is open, the proposal stays valid and the volunteer may still accept it, which leaves A open again.
 - **T15, claim already done:** if the claim was delivered, expired or moved before the answer, the proposal becomes SUPERSEDED and the caller gets 409 PROPOSAL_CLOSED.
 - **T16, Bedrock mode:** the CDK context defaults to `bedrockMode=free` (Nova Lite in us-east-1) and `aiAvailable=true`. If Bedrock does not answer, every proposal falls back to the template.
-- **T16, stricter guards:** beyond the task, the model's text is also rejected if it names any shelter other than the chosen one (even by its first word, and including the shelter the volunteer is leaving), or contains a number that is not the quantity, the open need or the detour. This may cause more fallbacks than expected.
 - **T16, time limit:** the 10 seconds cover all claims of one reconcile run together, not each claim. Later claims use the template once the time is spent.
 - **T16, kill switch unreadable:** if the SSM parameter cannot be read, AI counts as off.
+
+## Decided (Fri 18 Dec)
+
+- **T15, who may answer:** pickup, deliver, accept and decline need `X-Actor` to be the claim's volunteer, or they return 403 `NOT_YOUR_CLAIM`. Storm and demo routes are exempt.
+- **T15, need raised again:** accepting also requires shelter A's `open_qty <= -qty`. Otherwise the proposal becomes SUPERSEDED and the caller gets 409 `SURPLUS_GONE`. The reconciler then runs once more, because a smaller surplus may still fit another claim.
+- **T16, stricter guards:** the model may also name the shelter being left. The number check and the check for other shelters stay. `AiFallback` has a `reason` dimension: kill_switch (the operator's switch or the session toggle), timeout, bad_choice, foreign_name, bad_number or error.

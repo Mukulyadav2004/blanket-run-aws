@@ -7,6 +7,7 @@ import pytest
 from blanketrun.api.handler import handler
 from blanketrun.common.store import get_table
 from blanketrun.ledger.errors import Contention
+from blanketrun.reroute.reconciler import reconcile
 
 CONTEXT = SimpleNamespace(
     function_name="ApiFn",
@@ -193,3 +194,21 @@ def test_ai_toggle_is_per_session(session):
     assert call("GET", "/sessions/abcd1234/board")[1]["ai_enabled"] is False
     assert call("PUT", "/sessions/abcd1234/demo/ai", '{"enabled":"no"}')[0] == 400
     assert call("PUT", "/sessions/nope0000/demo/ai", '{"enabled":true}')[0] == 404
+
+
+def test_only_the_claims_volunteer_may_act_on_it(session):
+    call("PUT", "/sessions/abcd1234/shelters/a/needs/BLANKET_WOOL", '{"requested_qty":0}')
+    [reroute_id] = reconcile("abcd1234", "a", "BLANKET_WOOL")
+    claim_id = claim()[1]["claim"]["claim_id"]
+    before = session()
+    for path in (
+        f"claims/{claim_id}/pickup",
+        "claims/seed-maya/deliver",
+        f"reroutes/{reroute_id}/accept",
+        f"reroutes/{reroute_id}/decline",
+    ):
+        for actor in ("vol:arjun", ""):
+            status, error = call("POST", f"/sessions/abcd1234/{path}", headers={"x-actor": actor})
+            assert (status, error["code"]) == (403, "NOT_YOUR_CLAIM")
+    assert session() == before
+    assert call("POST", f"/sessions/abcd1234/reroutes/{reroute_id}/accept")[0] == 200

@@ -6,7 +6,7 @@ from blanketrun.common import ports
 from blanketrun.common.store import get_table, public_row, session_pk
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger.deliveries import get_claim
-from blanketrun.ledger.errors import ProposalClosed, ProposalNotFound, TargetFilled
+from blanketrun.ledger.errors import ProposalClosed, ProposalNotFound, SurplusGone, TargetFilled
 from blanketrun.ledger.operations import move_quantity, update_claim, update_row
 from blanketrun.ledger.tx import ConditionFailed, transact
 
@@ -21,7 +21,15 @@ def accept(sid: str, reroute_id: str) -> dict:
     try:
         transact(
             [
-                move_quantity(sid, f"NEED#{source}#{sku}", qty, take="pledged_qty", give="open_qty"),
+                move_quantity(
+                    sid,
+                    f"NEED#{source}#{sku}",
+                    qty,
+                    take="pledged_qty",
+                    give="open_qty",
+                    condition="open_qty <= :surplus",  # the source must still have all of it to spare
+                    values={":surplus": -qty},
+                ),
                 move_quantity(
                     sid, f"NEED#{target}#{sku}", qty, take="open_qty", give="pledged_qty", condition="open_qty >= :q"
                 ),
@@ -43,17 +51,19 @@ def accept(sid: str, reroute_id: str) -> dict:
         )
     except ConditionFailed as failure:
         if failure.failed(3):
-            raise _closed(_read(sid, reroute_id)) from None
+            raise _closed(get_proposal(sid, reroute_id)) from None
         if failure.failed(2):  # delivered, expired or moved in the meantime
             _supersede(sid, reroute_id)
             raise ProposalClosed({"status": "SUPERSEDED"}) from None
-        if not failure.failed(1):
-            raise
         _supersede(sid, reroute_id)
+        if failure.failed(0):
+            _look_for_another_target(sid, source, sku)  # a smaller surplus may still fit another claim
+            current = failure.current_item(0)
+            raise SurplusGone({"open_qty": int(current["open_qty"]["N"])} if current else None) from None
         _look_for_another_target(sid, source, sku)
         current = failure.current_item(1)
         raise TargetFilled({"open_qty": int(current["open_qty"]["N"])} if current else None) from None
-    return {"claim": get_claim(sid, claim_id), "proposal": _public(_read(sid, reroute_id))}
+    return {"claim": get_claim(sid, claim_id), "proposal": _public(get_proposal(sid, reroute_id))}
 
 
 def decline(sid: str, reroute_id: str) -> dict:
@@ -62,11 +72,11 @@ def decline(sid: str, reroute_id: str) -> dict:
     try:
         transact([_answer(sid, reroute_id, "DECLINED", now)])
     except ConditionFailed:
-        raise _closed(_read(sid, reroute_id)) from None
-    return {"proposal": _public(_read(sid, reroute_id))}
+        raise _closed(get_proposal(sid, reroute_id)) from None
+    return {"proposal": _public(get_proposal(sid, reroute_id))}
 
 
-def _read(sid: str, reroute_id: str) -> dict:
+def get_proposal(sid: str, reroute_id: str) -> dict:
     key = {"PK": session_pk(sid), "SK": f"REROUTE#{reroute_id}"}
     item = get_table().get_item(Key=key, ConsistentRead=True).get("Item")
     if item is None:
@@ -75,7 +85,7 @@ def _read(sid: str, reroute_id: str) -> dict:
 
 
 def _open_proposal(sid: str, reroute_id: str) -> tuple[dict, str]:
-    proposal, now = _read(sid, reroute_id), iso(utc_now())
+    proposal, now = get_proposal(sid, reroute_id), iso(utc_now())
     if proposal["status"] != "PROPOSED" or proposal["expires_at"] <= now:
         raise _closed(proposal)
     return proposal, now

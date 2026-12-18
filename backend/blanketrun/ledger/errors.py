@@ -55,6 +55,16 @@ class StaleVersion(LedgerError):
     message = "Someone else updated this need first. Check the latest numbers."
 
 
+class NotYourClaim(LedgerError):
+    code = "NOT_YOUR_CLAIM"
+    message = "Only the volunteer who made this claim can do that."
+
+
+class SurplusGone(LedgerError):
+    code = "SURPLUS_GONE"
+    message = "The first shelter needs these again. Keep going as planned."
+
+
 class ProposalNotFound(LedgerError):
     code = "PROPOSAL_NOT_FOUND"
     message = "There is no such reroute proposal in this session."

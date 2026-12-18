@@ -8,14 +8,14 @@ from aws_lambda_powertools.logging import correlation_paths
 
 from blanketrun.api.board import build_board
 from blanketrun.api.errors import ApiError, install_error_handlers, json_response
-from blanketrun.api.requests import id_field, int_field, json_body, session_meta, volunteer
+from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
 from blanketrun.common.store import get_table, load_session, set_ai_enabled, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
-from blanketrun.ledger.deliveries import deliver, pickup
+from blanketrun.ledger.deliveries import deliver, get_claim, pickup
 from blanketrun.ledger.needs import set_need
-from blanketrun.ledger.reroutes import accept, decline
+from blanketrun.ledger.reroutes import accept, decline, get_proposal
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
 from blanketrun.storm.ids import is_storm_place
 
@@ -86,7 +86,9 @@ def create_claim(sid: str):
 @app.post("/sessions/<sid>/claims/<claim_id>/pickup")
 @tracer.capture_method
 def pickup_claim(sid: str, claim_id: str):
-    claim = pickup(sid, claim_id, int(session_meta(sid)["delivery_lease_s"]))
+    meta = session_meta(sid)
+    require_owner(app, get_claim(sid, claim_id)["volunteer_id"])
+    claim = pickup(sid, claim_id, int(meta["delivery_lease_s"]))
     return json_response(200, {"claim": claim, "delivery_due_at": claim["delivery_due_at"]})
 
 
@@ -94,6 +96,7 @@ def pickup_claim(sid: str, claim_id: str):
 @tracer.capture_method
 def deliver_claim(sid: str, claim_id: str):
     session_meta(sid)
+    require_owner(app, get_claim(sid, claim_id)["volunteer_id"])
     return json_response(200, {"claim": deliver(sid, claim_id)})
 
 
@@ -116,6 +119,7 @@ def update_need(sid: str, shelter_id: str, sku: str):
 @tracer.capture_method
 def accept_reroute(sid: str, reroute_id: str):
     session_meta(sid)
+    require_owner(app, get_proposal(sid, reroute_id)["volunteer_id"])
     return json_response(200, accept(sid, reroute_id))
 
 
@@ -123,6 +127,7 @@ def accept_reroute(sid: str, reroute_id: str):
 @tracer.capture_method
 def decline_reroute(sid: str, reroute_id: str):
     session_meta(sid)
+    require_owner(app, get_proposal(sid, reroute_id)["volunteer_id"])
     return json_response(200, decline(sid, reroute_id))
 
 

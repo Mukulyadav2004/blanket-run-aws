@@ -248,8 +248,8 @@ def test_need_met_leads_to_a_proposal_by_itself(app):
     assert (proposal["claim_id"], proposal["to_shelter"], proposal["status"]) == ("seed-maya", "b", "PROPOSED")
 
     path = f"/sessions/{sid}/reroutes/{proposal['reroute_id']}"
-    response = app.request("POST", f"{path}/accept")
+    response = app.request("POST", f"{path}/accept", {"X-Actor": "vol:maya"})
     assert (response.status, json.loads(response.body)["claim"]["shelter_id"]) == (200, "b")
-    response = app.request("POST", f"{path}/decline")
+    response = app.request("POST", f"{path}/decline", {"X-Actor": "vol:maya"})
     assert (response.status, json.loads(response.body)["code"]) == (409, "PROPOSAL_CLOSED")
     assert app.request("POST", f"/sessions/{sid}/reroutes/nope/accept").status == 404

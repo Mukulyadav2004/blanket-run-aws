@@ -7,6 +7,7 @@ from aws_lambda_powertools.event_handler import APIGatewayHttpResolver
 
 from blanketrun.api.errors import ApiError
 from blanketrun.common.store import load_meta
+from blanketrun.ledger.errors import NotYourClaim
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 VOLUNTEER = re.compile(r"vol:[a-z0-9-]{1,40}")
@@ -41,6 +42,12 @@ def volunteer(app: APIGatewayHttpResolver) -> str:
     if not VOLUNTEER.fullmatch(actor):
         raise ApiError(400, "ACTOR_REQUIRED", "The X-Actor header must name a volunteer, for example vol:maya.")
     return actor
+
+
+def require_owner(app: APIGatewayHttpResolver, volunteer_id: str) -> None:
+    """Claims and proposals never change hands, so checking before the transaction is enough."""
+    if app.current_event.headers.get("x-actor") != volunteer_id:
+        raise NotYourClaim()
 
 
 def session_meta(sid: str) -> dict:

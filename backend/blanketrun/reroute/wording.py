@@ -26,7 +26,8 @@ NUMBER = re.compile(r"\d+(?:\.\d+)?")
 SYSTEM_PROMPT = (
     "You are Blanket Run's winter dispatch assistant. Choose ONE option by its index. "
     "Prefer shelters marked CRITICAL and short detours. "
-    "Name only the shelter you chose, and use only numbers that appear in its option. "
+    "Name only the shelter you chose and, if useful, the one the volunteer is leaving. "
+    "Use only numbers that appear in its option. "
     "Write the volunteer message in friendly Hinglish, under 200 characters. "
     "Write the rationale for the coordinator in one English sentence."
 )
@@ -47,23 +48,44 @@ class Plan(NamedTuple):
 
 
 class Rejected(Exception):
-    """The model's answer broke a rule."""
+    """The model's answer broke a rule. The reason is a value of the AiFallback metric."""
+
+    def __init__(self, reason: str, detail: str):
+        super().__init__(detail)
+        self.reason = reason
 
 
 def plan_reroute(
-    options: list[Option], *, sku: str, qty: int, shelter_names: set[str], session_flag: bool, seconds: float
+    options: list[Option],
+    *,
+    sku: str,
+    qty: int,
+    source_name: str,
+    shelter_names: set[str],
+    session_flag: bool,
+    seconds: float,
 ) -> Plan:
     """Choose an option and word it, spending at most `seconds` on the model. Never raises."""
-    if seconds > 0 and _ai_enabled(session_flag):
+    if os.environ.get("AI_AVAILABLE") == "true":
         try:
-            answer = _within(seconds, lambda: _ask(options, sku, qty))
-            _check(answer, options, qty, shelter_names)
+            if not (session_flag and _kill_switch_allows()):
+                raise Rejected("kill_switch", "AI is switched off")
+            answer = _within(seconds, lambda: _ask(options, sku, qty, source_name))
+            _check(answer, options, qty, shelter_names - {source_name})
             return Plan(answer.choice, answer.rationale, answer.volunteer_message, "BEDROCK_NOVA")
         except Exception as error:
-            logger.warning("AI wording not used", extra={"reason": f"{type(error).__name__}: {error}"})
-            with single_metric(name="AiFallback", unit=MetricUnit.Count, value=1, namespace="BlanketRun"):
-                pass
+            _count_fallback(error)
     return template_plan(options, sku)
+
+
+def _count_fallback(error: Exception) -> None:
+    if isinstance(error, Rejected):
+        reason = error.reason
+    else:
+        reason = "timeout" if isinstance(error, TimeoutError) else "error"
+    logger.warning("AI wording not used", extra={"reason": reason, "detail": f"{type(error).__name__}: {error}"})
+    with single_metric(name="AiFallback", unit=MetricUnit.Count, value=1, namespace="BlanketRun") as metric:
+        metric.add_dimension("reason", reason)
 
 
 def template_plan(options: list[Option], sku: str) -> Plan:
@@ -78,10 +100,7 @@ def template_plan(options: list[Option], sku: str) -> Plan:
     )
 
 
-def _ai_enabled(session_flag: bool) -> bool:
-    """Deployed with AI, switched on for this session, and not stopped by the operator's kill switch."""
-    if os.environ.get("AI_AVAILABLE") != "true" or not session_flag:
-        return False
+def _kill_switch_allows() -> bool:
     try:
         return parameters.get_parameter(os.environ["AI_PARAMETER"], max_age=60) == "true"
     except Exception:
@@ -89,7 +108,7 @@ def _ai_enabled(session_flag: bool) -> bool:
         return False
 
 
-def _ask(options: list[Option], sku: str, qty: int) -> Wording:
+def _ask(options: list[Option], sku: str, qty: int, source_name: str) -> Wording:
     choices = [
         {
             "index": index,
@@ -101,7 +120,10 @@ def _ask(options: list[Option], sku: str, qty: int) -> Wording:
         }
         for index, option in enumerate(options)
     ]
-    prompt = json.dumps({"item": ITEM_WORDS.get(sku, "items"), "qty": qty, "options": choices}, ensure_ascii=False)
+    prompt = json.dumps(
+        {"item": ITEM_WORDS.get(sku, "items"), "qty": qty, "leaving": source_name, "options": choices},
+        ensure_ascii=False,
+    )
     return _build_agent()(prompt, structured_output_model=Wording).structured_output
 
 
@@ -122,6 +144,8 @@ def _build_agent():
 
 def _within(seconds: float, work: Callable[[], Wording]) -> Wording:
     """Run work in a thread of its own, so a call that hangs can never block the next one."""
+    if seconds <= 0:
+        raise TimeoutError("No time left for the model")
     outcome: queue.SimpleQueue = queue.SimpleQueue()
 
     def run() -> None:
@@ -140,18 +164,18 @@ def _within(seconds: float, work: Callable[[], Wording]) -> Wording:
     return answer
 
 
-def _check(answer: Wording, options: list[Option], qty: int, shelter_names: set[str]) -> None:
+def _check(answer: Wording, options: list[Option], qty: int, other_names: set[str]) -> None:
     if not isinstance(answer, Wording):
-        raise Rejected("no structured answer")
+        raise Rejected("error", "no structured answer")
     if answer.choice >= len(options):
-        raise Rejected(f"choice {answer.choice} of {len(options)} options")
+        raise Rejected("bad_choice", f"choice {answer.choice} of {len(options)} options")
     chosen = options[answer.choice]
     text = f"{answer.rationale} {answer.volunteer_message}"
-    for name in shelter_names - {chosen.name}:
+    for name in other_names - {chosen.name}:
         # People shorten names, so the first word ("Hadapsar") already counts as naming the shelter.
         if re.search(rf"\b{re.escape(name.split()[0])}\b", text, re.IGNORECASE):
-            raise Rejected(f"names another shelter: {name}")
+            raise Rejected("foreign_name", f"names another shelter: {name}")
     allowed = {float(qty), float(chosen.open_qty), round(chosen.detour_km, 1)}
     wrong = [number for number in NUMBER.findall(text) if float(number) not in allowed]
     if wrong:
-        raise Rejected(f"numbers that are not in the option: {', '.join(wrong)}")
+        raise Rejected("bad_number", f"numbers that are not in the option: {', '.join(wrong)}")

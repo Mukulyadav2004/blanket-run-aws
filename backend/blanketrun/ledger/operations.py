@@ -24,7 +24,14 @@ def need_key(claim: dict) -> str:
 
 
 def move_quantity(
-    sid: str, sk: str, qty: int, *, take: str, give: str, condition: str = "attribute_exists(PK)"
+    sid: str,
+    sk: str,
+    qty: int,
+    *,
+    take: str,
+    give: str,
+    condition: str = "attribute_exists(PK)",
+    values: dict | None = None,
 ) -> dict:
     """Move qty between two counters of one stock or need row."""
     return {
@@ -33,7 +40,7 @@ def move_quantity(
             "Key": to_attributes({"PK": session_pk(sid), "SK": sk}),
             "UpdateExpression": f"SET {take} = {take} - :q, {give} = {give} + :q",
             "ConditionExpression": condition,
-            "ExpressionAttributeValues": to_attributes({":q": qty}),
+            "ExpressionAttributeValues": to_attributes({":q": qty, **(values or {})}),
             "ReturnValuesOnConditionCheckFailure": "ALL_OLD",
         }
     }

@@ -9,7 +9,7 @@ from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger import reroutes
 from blanketrun.ledger.claims import commit_claim
 from blanketrun.ledger.deliveries import deliver
-from blanketrun.ledger.errors import ProposalClosed, ProposalNotFound, TargetFilled
+from blanketrun.ledger.errors import ProposalClosed, ProposalNotFound, SurplusGone, TargetFilled
 from blanketrun.ledger.needs import set_need
 from blanketrun.ledger.reroutes import accept, decline
 from blanketrun.reroute.reconciler import reconcile
@@ -130,6 +130,20 @@ def test_a_claim_delivered_in_the_meantime_closes_the_proposal(session, proposal
     assert items[f"REROUTE#{proposal_id}"]["status"] == "SUPERSEDED"
     assert need(items, "b") == (0, 25)
     assert reconciles == []
+    assert_invariants(items)
+
+
+@pytest.mark.parametrize(("requested", "live"), [(20, 5), (5, -10)])
+def test_a_surplus_that_is_gone_or_too_small_keeps_the_claim(session, proposal_id, requested, live):
+    """The desk asks for blankets again while the volunteer is still deciding."""
+    set_need(SID, "a", SKU, requested)
+    with pytest.raises(SurplusGone) as refused:
+        accept(SID, proposal_id)
+    assert refused.value.live == {"open_qty": live}
+    items = session()
+    assert items[f"REROUTE#{proposal_id}"]["status"] == "SUPERSEDED"
+    assert items["CLAIM#seed-maya"]["shelter_id"] == "a"
+    assert (need(items, "a"), need(items, "b")) == ((15, live), (0, 25))
     assert_invariants(items)
 
 

@@ -57,6 +57,7 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
             options,
             sku=sku,
             qty=claim["qty"],
+            source_name=session.shelters[shelter_id]["name"],
             shelter_names={shelter["name"] for shelter in session.shelters.values()},
             session_flag=session.ai_enabled,
             seconds=ai_deadline - time.monotonic(),
