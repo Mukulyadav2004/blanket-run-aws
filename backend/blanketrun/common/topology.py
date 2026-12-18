@@ -60,6 +60,7 @@ ROUTES = [
     Route("POST", "/sessions/{sid}/reroutes/{id}/accept", "ApiFn"),
     Route("POST", "/sessions/{sid}/reroutes/{id}/decline", "ApiFn"),
     Route("PUT", "/sessions/{sid}/demo/ai", "ApiFn"),
+    Route("PUT", "/sessions/{sid}/demo/cold-wave", "ApiFn"),
     Route("POST", "/sessions/{sid}/demo/reset", "ApiFn", EXPENSIVE_THROTTLE),
     Route("POST", "/sessions/{sid}/demo/storm", "StormFn", EXPENSIVE_THROTTLE),
     Route("POST", "/sessions/{sid}/demo/storm-hub", "StormFn", EXPENSIVE_THROTTLE),

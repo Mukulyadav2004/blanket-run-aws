@@ -58,11 +58,13 @@ def load_meta(sid: str) -> dict | None:
     return get_table().get_item(Key=key, ConsistentRead=True).get("Item")
 
 
-def set_ai_enabled(sid: str, enabled: bool) -> None:
+def set_switch(sid: str, name: str, enabled: bool) -> None:
+    """Set a yes/no setting of one session: ai_enabled or cold_wave."""
     get_table().update_item(
         Key={"PK": session_pk(sid), "SK": "META"},
-        UpdateExpression="SET ai_enabled = :enabled",
+        UpdateExpression="SET #switch = :enabled",
         ConditionExpression="attribute_exists(PK)",
+        ExpressionAttributeNames={"#switch": name},
         ExpressionAttributeValues={":enabled": enabled},
     )
 

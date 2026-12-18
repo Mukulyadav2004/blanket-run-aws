@@ -1,7 +1,8 @@
 """Tonight's weather in each city, as WeatherFn last stored it. Shared by all sessions.
 
 Code Frost is on when the coldest hour of the next 24 is at or below CODE_FROST_C. Without a fresh
-reading the weather is unavailable, and Code Frost is off.
+reading the weather is unavailable, and Code Frost is off. The judge console can simulate a cold wave
+for one session, which turns Code Frost on and leaves the reading as it is.
 """
 
 from datetime import datetime, timedelta
@@ -9,6 +10,7 @@ from decimal import Decimal
 
 from blanketrun.common.store import get_table
 from blanketrun.common.timefmt import iso
+from blanketrun.scenarios import SCENARIOS
 
 CODE_FROST_C = 10  # in the plains, the India Meteorological Department counts 10 °C or less as a cold wave
 STALE_AFTER = timedelta(minutes=90)  # three missed runs of the schedule
@@ -33,6 +35,13 @@ def load_weather(place: dict, now: datetime) -> dict:
         "code_frost": low_c is not None and low_c <= CODE_FROST_C,
         "updated_at": item.get("updated_at"),
     }
+
+
+def session_weather(meta: dict, now: datetime) -> dict:
+    """The weather of a session's city, plus `simulated`: whether its Code Frost comes from the judge console."""
+    weather = load_weather(SCENARIOS[meta["scenario"]].PLACE, now)
+    simulated = meta.get("cold_wave", False)
+    return {**weather, "code_frost": weather["code_frost"] or simulated, "simulated": simulated}
 
 
 def _key(city: str) -> dict:

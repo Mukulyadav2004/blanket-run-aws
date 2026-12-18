@@ -129,4 +129,7 @@ export const api = {
 
   setAi: (sid: string, enabled: boolean) =>
     request<{ ai_enabled: boolean }>('PUT', `/sessions/${sid}/demo/ai`, { actor: 'judge', body: { enabled } }),
+
+  setColdWave: (sid: string, enabled: boolean) =>
+    request<{ cold_wave: boolean }>('PUT', `/sessions/${sid}/demo/cold-wave`, { actor: 'judge', body: { enabled } }),
 }

@@ -39,6 +39,12 @@ async function shoot(page, name, whole = true) {
 
 async function views(browser, size) {
   const page = await open(browser, size, 'judge')
+  const coldWave = page.getByRole('switch', { name: 'Simulate a cold-wave night' })
+  await coldWave.click()
+  await page.getByText('(simulated cold wave)').waitFor()
+  await shoot(page, 'cold-night', false)
+  await coldWave.click()
+  await page.getByText('(simulated cold wave)').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Run the storm' }).click()
   await page.getByText('double taps caught').waitFor()
   await page.getByRole('button', { name: /as Rohit/ }).click()

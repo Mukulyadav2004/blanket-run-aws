@@ -26,6 +26,25 @@ export function Button({ look = 'main', busy = false, className = '', disabled, 
   )
 }
 
+/** An on/off setting. `labelledBy` is the id of the text that names it. */
+export function Switch({ on, labelledBy, ...rest }: { on: boolean; labelledBy: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      className="flex min-h-12 items-center gap-3 justify-self-start rounded-[10px] px-1 font-semibold"
+      {...rest}
+    >
+      <span className={`flex h-7 w-12 rounded-full p-1 transition-colors ${on ? 'bg-paper' : 'bg-line'}`}>
+        <span className={`size-5 rounded-full transition-transform ${on ? 'translate-x-5 bg-night' : 'bg-mist'}`} />
+      </span>
+      <span className="w-7 text-left">{on ? 'On' : 'Off'}</span>
+    </button>
+  )
+}
+
 export function Tag({ children, lamp = false }: { children: ReactNode; lamp?: boolean }) {
   return (
     <span

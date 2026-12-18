@@ -68,6 +68,7 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/reroutes/{id}/accept",
         "POST /sessions/{sid}/reroutes/{id}/decline",
         "PUT /sessions/{sid}/demo/ai",
+        "PUT /sessions/{sid}/demo/cold-wave",
         "POST /sessions/{sid}/demo/reset",
         "POST /sessions/{sid}/demo/storm",
         "POST /sessions/{sid}/demo/storm-hub",

@@ -6,7 +6,7 @@ from blanketrun.api.events import build_events
 from blanketrun.api.tally import build_tally
 from blanketrun.common.store import public_row
 from blanketrun.common.timefmt import iso
-from blanketrun.common.weather import load_weather
+from blanketrun.common.weather import session_weather
 from blanketrun.scenarios import SCENARIOS
 from blanketrun.storm.ids import is_storm_place
 
@@ -48,7 +48,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
         "server_time": iso(now),
         "ai_enabled": meta["ai_enabled"],
         "volunteers": scenario.VOLUNTEERS,
-        "weather": load_weather(scenario.PLACE, now),
+        "weather": session_weather(meta, now),
         "hubs": [],
         "stock": [],
         "shelters": [],

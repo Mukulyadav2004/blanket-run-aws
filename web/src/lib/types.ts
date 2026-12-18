@@ -121,6 +121,8 @@ export interface Weather {
   /** The coldest hour of the next 24, or null when the weather is unavailable. */
   low_c: number | null
   code_frost: boolean
+  /** The judge console simulates a cold wave. low_c is still the real forecast. */
+  simulated: boolean
 }
 
 export interface Board {

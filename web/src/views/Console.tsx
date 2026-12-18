@@ -1,4 +1,4 @@
-import { AbandonedPickup, MunicipalVan, Settings } from '../components/Simulations'
+import { AbandonedPickup, ColdNight, MunicipalVan, Settings } from '../components/Simulations'
 import { EventLog } from '../components/EventLog'
 import { StormPanel } from '../components/StormPanel'
 import { Tally } from '../components/Tally'
@@ -19,6 +19,7 @@ export function Console() {
             <AbandonedPickup />
             <MunicipalVan />
           </div>
+          <ColdNight />
           <Settings />
         </div>
         <div className="grid gap-4">

@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 
 from blanketrun.api.board import build_board
-from blanketrun.common.store import get_table, load_session
+from blanketrun.common.store import get_table, load_session, set_switch
 from blanketrun.common.timefmt import utc_now
 from blanketrun.common.weather import load_weather, save_low
 from blanketrun.ledger.needs import set_need
@@ -85,6 +85,21 @@ def test_the_board_shows_the_weather(session):
     save_low("pune", 9.0, utc_now())
     board = build_board(SID, load_session(get_table(), SID), utc_now())
     assert (board["weather"]["low_c"], board["weather"]["code_frost"]) == (9.0, True)
+
+
+def test_a_simulated_cold_wave_is_for_one_session_and_keeps_the_real_reading(session):
+    save_low("pune", 17.4, utc_now())
+    set_switch(SID, "cold_wave", True)
+    weather = build_board(SID, load_session(get_table(), SID), utc_now())["weather"]
+    assert (weather["low_c"], weather["code_frost"], weather["simulated"]) == (17.4, True, True)
+    assert propose()["code_frost"] is True
+    assert tonight()["code_frost"] is False  # what every other session sees
+
+
+def test_a_cold_wave_can_be_simulated_without_a_reading(session):
+    set_switch(SID, "cold_wave", True)
+    weather = build_board(SID, load_session(get_table(), SID), utc_now())["weather"]
+    assert (weather["low_c"], weather["code_frost"]) == (None, True)
 
 
 def propose():

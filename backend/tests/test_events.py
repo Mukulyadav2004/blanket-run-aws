@@ -121,6 +121,7 @@ def test_reset_puts_the_same_session_back_to_the_start(local, sid):
     call(local, "PUT", f"/sessions/{sid}/shelters/a/needs/{SKU}", {"requested_qty": 0})
     call(local, "POST", f"/sessions/{sid}/demo/storm", {"unique": 2, "stock": 1, "replays": 0})
     call(local, "PUT", f"/sessions/{sid}/demo/ai", {"enabled": False})
+    call(local, "PUT", f"/sessions/{sid}/demo/cold-wave", {"enabled": True})
 
     assert call(local, "POST", f"/sessions/{sid}/demo/reset") == (200, {"sid": sid})
     items = load_session(get_table(), sid)
@@ -128,6 +129,7 @@ def test_reset_puts_the_same_session_back_to_the_start(local, sid):
     board = call(local, "GET", f"/sessions/{sid}/board")[1]
     assert [c["claim_id"] for c in board["claims"]] == ["seed-maya"]
     assert (board["storm"], board["ai_enabled"], len(board["events"]), len(board["hubs"])) == (None, True, 1, 1)
+    assert board["weather"]["simulated"] is False
     assert {row["version"] for row in board["needs"]} == {1}
 
 

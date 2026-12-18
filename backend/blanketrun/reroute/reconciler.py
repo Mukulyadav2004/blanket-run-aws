@@ -16,10 +16,9 @@ from botocore.exceptions import ClientError
 from blanketrun.common import alerts
 from blanketrun.common.store import get_table, load_session, session_pk
 from blanketrun.common.timefmt import iso, utc_now
-from blanketrun.common.weather import load_weather
+from blanketrun.common.weather import session_weather
 from blanketrun.reroute.scorer import Option, pick_excess, rank_options
 from blanketrun.reroute.wording import Plan, plan_reroute
-from blanketrun.scenarios import SCENARIOS
 
 logger = Logger()
 
@@ -96,7 +95,7 @@ class _Session:
         self.now = now
         [meta] = rows("SESSION")
         self.ai_enabled = meta["ai_enabled"]
-        self.code_frost = load_weather(SCENARIOS[meta["scenario"]].PLACE, now)["code_frost"]
+        self.code_frost = session_weather(meta, now)["code_frost"]
         self.hubs, self.shelters = by_id("HUB"), by_id("SHELTER")
         self.needs = {row["shelter_id"]: row for row in rows("SHELTER_NEED") if row["sku"] == sku}
         self.claims = [

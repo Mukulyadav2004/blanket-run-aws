@@ -27,6 +27,7 @@
 - **T26, alarms:** one per dead-letter queue (stream router, reconciler, weather schedule), one for a failed lease workflow, and one when no forecast was stored for an hour. All go to the coordinator's SNS topic. The weather alarm may go off once right after the first deploy, until the first forecast is stored.
 - **T23, event content:** an event only says that a session's board changed, and the page then reads the board. The stream router sends one event per session and batch. While live, pages still poll every 15 seconds.
 - **T23, key:** the web app needs `VITE_EVENTS_KEY` besides `VITE_EVENTS_URL`; with either one missing it polls. The key is public by design and can only listen. It expires on 2027-06-30. Someone with the key could listen to every session, but would only learn that something changed.
+- **Simulated cold wave:** the switch is stored on the session and a reset turns it off. It turns Code Frost on even if the forecast cannot be read. Proposals made while it is on are scored as on a real Code Frost night.
 
 ## Decided (Fri 18 Dec)
 

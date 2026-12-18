@@ -196,6 +196,14 @@ def test_ai_toggle_is_per_session(session):
     assert call("PUT", "/sessions/nope0000/demo/ai", '{"enabled":true}')[0] == 404
 
 
+def test_cold_wave_toggle_is_per_session(session):
+    assert call("PUT", "/sessions/abcd1234/demo/cold-wave", '{"enabled":true}') == (200, {"cold_wave": True})
+    weather = call("GET", "/sessions/abcd1234/board")[1]["weather"]
+    assert (weather["code_frost"], weather["simulated"]) == (True, True)
+    assert call("PUT", "/sessions/abcd1234/demo/cold-wave", '{"enabled":1}')[0] == 400
+    assert call("PUT", "/sessions/nope0000/demo/cold-wave", '{"enabled":true}')[0] == 404
+
+
 def test_only_the_claims_volunteer_may_act_on_it(session):
     call("PUT", "/sessions/abcd1234/shelters/a/needs/BLANKET_WOOL", '{"requested_qty":0}')
     [reroute_id] = reconcile("abcd1234", "a", "BLANKET_WOOL")

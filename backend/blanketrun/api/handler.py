@@ -11,7 +11,7 @@ from blanketrun.api.errors import ApiError, install_error_handlers, json_respons
 from blanketrun.api.events import MUNICIPAL_VAN
 from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
-from blanketrun.common.store import count_refused, get_table, load_session, replace_session, set_ai_enabled, write_items
+from blanketrun.common.store import count_refused, get_table, load_session, replace_session, set_switch, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, get_claim, pickup
@@ -152,12 +152,23 @@ def decline_reroute(sid: str, reroute_id: str):
 @tracer.capture_method
 def toggle_ai(sid: str):
     """Switch AI wording for this session only. The operator's kill switch overrides it."""
+    return _switch(sid, "ai_enabled")
+
+
+@app.put("/sessions/<sid>/demo/cold-wave")
+@tracer.capture_method
+def toggle_cold_wave(sid: str):
+    """Simulate a cold wave: Code Frost is on for this session, whatever the forecast says."""
+    return _switch(sid, "cold_wave")
+
+
+def _switch(sid: str, name: str):
     enabled = json_body(app).get("enabled")
     if not isinstance(enabled, bool):
         raise ApiError(400, "INVALID_BODY", "enabled must be true or false.")
     session_meta(sid)
-    set_ai_enabled(sid, enabled)
-    return json_response(200, {"ai_enabled": enabled})
+    set_switch(sid, name, enabled)
+    return json_response(200, {name: enabled})
 
 
 @app.post("/sessions/<sid>/demo/reset")

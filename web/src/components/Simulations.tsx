@@ -6,7 +6,7 @@ import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
 import { useAction } from '../lib/useAction'
 import { amount, hubName, shelterName, volunteerName } from '../lib/words'
-import { Button, Notice, Panel, PoweredBy, SimulatedTag } from './ui'
+import { Button, Notice, Panel, PoweredBy, SimulatedTag, Switch } from './ui'
 
 /** The shelter the van drives to. In the scenario, Maya is on the way there. */
 const VAN_SHELTER = 'a'
@@ -103,6 +103,39 @@ export function MunicipalVan() {
   )
 }
 
+export function ColdNight() {
+  const { sid, board } = useSession()
+  const { busy, outcome, run } = useAction()
+  const on = board.weather.simulated
+  return (
+    <Panel title="A cold-wave night" aside={<SimulatedTag />}>
+      {outcome?.problem && (
+        <div className="mb-4">
+          <Notice problem>{outcome.text}</Notice>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div>
+          <h3 className="font-semibold" id="cold-label">
+            Simulate a cold-wave night
+          </h3>
+          <p className="text-mist">Turns Code Frost on for this board only. The temperature shown stays the real one.</p>
+        </div>
+        <Switch
+          on={on}
+          labelledBy="cold-label"
+          disabled={busy !== null}
+          onClick={() =>
+            run('cold-wave', async () => {
+              await api.setColdWave(sid, !on)
+            })
+          }
+        />
+      </div>
+    </Panel>
+  )
+}
+
 export function Settings() {
   const { sid, board } = useSession()
   const { busy, outcome, run } = useAction()
@@ -124,24 +157,16 @@ export function Settings() {
           </p>
           <p className="text-sm text-mist">Amazon Bedrock (Nova)</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby="ai-label"
+        <Switch
+          on={on}
+          labelledBy="ai-label"
           disabled={busy !== null}
           onClick={() =>
             run('ai', async () => {
               await api.setAi(sid, !on)
             })
           }
-          className="flex min-h-12 items-center gap-3 justify-self-start rounded-[10px] px-1 font-semibold"
-        >
-          <span className={`flex h-7 w-12 rounded-full p-1 transition-colors ${on ? 'bg-paper' : 'bg-line'}`}>
-            <span className={`size-5 rounded-full transition-transform ${on ? 'translate-x-5 bg-night' : 'bg-mist'}`} />
-          </span>
-          <span className="w-7 text-left">{on ? 'On' : 'Off'}</span>
-        </button>
+        />
         <div>
           <h3 className="font-semibold">Start over</h3>
           <p className="text-mist">Puts every blanket, need and claim back to how the evening began.</p>
