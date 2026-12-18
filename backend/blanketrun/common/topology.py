@@ -29,7 +29,9 @@ HTTP_FUNCTIONS = {"ApiFn": "blanketrun.api.handler.handler"}
 ROUTES = [
     Route("POST", "/sessions", "ApiFn"),
     Route("GET", "/sessions/{sid}/board", "ApiFn"),
+    Route("POST", "/sessions/{sid}/claims", "ApiFn"),
 ]
 
 CORS_ORIGINS = ["http://localhost:5173"]
 CORS_HEADERS = ["content-type", "idempotency-key", "x-actor"]
+CORS_EXPOSE_HEADERS = ["x-idempotent-replay"]

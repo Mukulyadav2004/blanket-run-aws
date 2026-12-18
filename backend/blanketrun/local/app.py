@@ -10,7 +10,15 @@ import time
 import uuid
 from typing import NamedTuple
 
-from blanketrun.common.topology import CORS_HEADERS, CORS_ORIGINS, HTTP_FUNCTIONS, MAIN_TABLE, ROUTES, Route
+from blanketrun.common.topology import (
+    CORS_EXPOSE_HEADERS,
+    CORS_HEADERS,
+    CORS_ORIGINS,
+    HTTP_FUNCTIONS,
+    MAIN_TABLE,
+    ROUTES,
+    Route,
+)
 from blanketrun.local import env, stubs
 from blanketrun.local.dynamodb import LocalDynamoDB
 from blanketrun.local.lease import LeaseTimers
@@ -112,6 +120,7 @@ class LocalApp:
             "access-control-allow-origin": origin,
             "access-control-allow-methods": ",".join(sorted({route.method for route in ROUTES})),
             "access-control-allow-headers": ",".join(CORS_HEADERS),
+            "access-control-expose-headers": ",".join(CORS_EXPOSE_HEADERS),
         }
 
 

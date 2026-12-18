@@ -53,6 +53,7 @@ def test_http_api_routes_and_throttling(template):
     assert {r["Properties"]["RouteKey"] for r in routes} == {
         "POST /sessions",
         "GET /sessions/{sid}/board",
+        "POST /sessions/{sid}/claims",
     }
     template.has_resource_properties(
         "AWS::ApiGatewayV2::Stage",

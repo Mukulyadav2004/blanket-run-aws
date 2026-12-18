@@ -34,6 +34,11 @@ def to_attributes(values: dict) -> dict:
     return {name: _serializer.serialize(value) for name, value in values.items()}
 
 
+def load_meta(sid: str) -> dict | None:
+    key = {"PK": session_pk(sid), "SK": "META"}
+    return get_table().get_item(Key=key, ConsistentRead=True).get("Item")
+
+
 def load_session(table, sid: str) -> list[dict]:
     """Return every item of a session, strongly consistent."""
     query = {"KeyConditionExpression": Key("PK").eq(session_pk(sid)), "ConsistentRead": True}

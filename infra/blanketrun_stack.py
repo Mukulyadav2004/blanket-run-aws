@@ -14,6 +14,7 @@ CORE_BUILD = ROOT / "build" / "core"
 sys.path.insert(0, str(ROOT / "backend"))
 
 from blanketrun.common.topology import (  # noqa: E402
+    CORS_EXPOSE_HEADERS,
     CORS_HEADERS,
     CORS_ORIGINS,
     HTTP_FUNCTIONS,
@@ -65,6 +66,7 @@ class BlanketRunStack(Stack):
                 allow_origins=CORS_ORIGINS,
                 allow_methods=sorted({apigw.CorsHttpMethod[route.method] for route in ROUTES}, key=str),
                 allow_headers=CORS_HEADERS,
+                expose_headers=CORS_EXPOSE_HEADERS,
             ),
         )
         http_api.add_stage(

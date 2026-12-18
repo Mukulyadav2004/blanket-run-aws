@@ -1,20 +1,23 @@
+import uuid
 from datetime import datetime
 
 import pytest
+from aws_lambda_powertools.utilities.idempotency.exceptions import IdempotencyValidationError
 from botocore.exceptions import ClientError
 
 from blanketrun.common.invariants import check
 from blanketrun.common.store import get_client
 from blanketrun.ledger import tx
 from blanketrun.ledger.claims import commit_claim
-from blanketrun.ledger.errors import Contention, NeedFilled, OutOfStock, UnknownItem
+from blanketrun.ledger.errors import Contention, KeyRequired, NeedFilled, OutOfStock, UnknownItem
 
 STOCK = "STOCK#alpha#BLANKET_WOOL"
 
 
-def command(qty=5, shelter_id="b", **overrides):
+def command(qty=5, shelter_id="b", idem_key=None, **overrides):
     body = {"hub_id": "alpha", "shelter_id": shelter_id, "sku": "BLANKET_WOOL", "qty": qty}
     cmd = {"sid": "abcd1234", "actor": "vol:rohit", "pickup_lease_s": 60, "ttl": 1, "simulated": False}
+    cmd["idem_key"] = idem_key or str(uuid.uuid4())
     return {**cmd, "body": {**body, **overrides}}
 
 
@@ -103,3 +106,38 @@ def test_contention_after_the_last_attempt(session, collide):
         commit_claim(command())
     assert client.calls == tx.MAX_ATTEMPTS == 8
     assert session() == before
+
+
+def test_replay_returns_the_same_claim_and_deducts_nothing(session):
+    first = commit_claim(command(idem_key="k1"))
+    after_first = session()
+    replay = commit_claim(command(idem_key="k1"))
+    assert "replayed" not in first
+    assert replay == {**first, "replayed": True}
+    assert session() == after_first
+
+
+def test_the_same_key_from_another_volunteer_is_a_new_claim(session):
+    first = commit_claim(command(idem_key="k1"))
+    second = commit_claim({**command(idem_key="k1"), "actor": "vol:sana"})
+    assert first["claim"]["claim_id"] != second["claim"]["claim_id"]
+
+
+def test_key_reused_for_a_different_body(session):
+    commit_claim(command(qty=5, idem_key="k1"))
+    with pytest.raises(IdempotencyValidationError):
+        commit_claim(command(qty=6, idem_key="k1"))
+
+
+def test_key_is_required(session):
+    with pytest.raises(KeyRequired):
+        commit_claim({**command(), "idem_key": None})
+
+
+def test_a_refused_claim_can_be_retried_with_the_same_key(session, collide):
+    collide(conflicts=tx.MAX_ATTEMPTS)
+    with pytest.raises(Contention):
+        commit_claim(command(idem_key="k1"))
+    result = commit_claim(command(idem_key="k1"))
+    assert "replayed" not in result
+    assert_invariants(session())
