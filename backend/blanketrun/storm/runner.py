@@ -14,12 +14,11 @@ from blanketrun.common.store import get_table, load_session, session_pk, write_i
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger.claims import commit_claim
 from blanketrun.ledger.errors import Contention, LedgerError
-from blanketrun.storm.ids import PREFIX, new_run_id
+from blanketrun.storm.hub import SKU, open_storm_hub
+from blanketrun.storm.ids import new_run_id
 
 logger = Logger()
 
-SKU = "BLANKET_WOOL"
-NEED_QTY = 100  # more than any storm claims, so stock is the only limit
 CLIENT_RETRIES = 5
 CLIENT_RETRY_DELAY_S = 0.25
 BARRIER_TIMEOUT_S = 10
@@ -36,9 +35,8 @@ class Outcome:
 
 def run_storm(meta: dict, sid: str, unique: int, replays: int, stock: int) -> dict:
     """Run one storm on a fresh hub, so that storms never disturb each other, and return its report."""
-    run = new_run_id()
-    place, ttl = f"{PREFIX}{run}", int(meta["ttl"])
-    write_items(get_table(), _seed(sid, place, stock, ttl))
+    run, ttl = new_run_id(), int(meta["ttl"])
+    place = open_storm_hub(sid, run, stock, ttl)
 
     commands = [
         {
@@ -90,39 +88,6 @@ def run_storm(meta: dict, sid: str, unique: int, replays: int, stock: int) -> di
         ],
     )
     return report
-
-
-def _seed(sid: str, place: str, stock: int, ttl: int) -> list[dict]:
-    """A hub with stock and a need. There is no SHELTER row, so a storm is never a place to reroute to."""
-    common = {"PK": session_pk(sid), "ttl": ttl, "simulated": True}
-    return [
-        {**common, "SK": f"HUB#{place}", "entity_type": "HUB", "name": "Storm Hub"},
-        {
-            **common,
-            "SK": f"STOCK#{place}#{SKU}",
-            "entity_type": "HUB_STOCK",
-            "hub_id": place,
-            "sku": SKU,
-            "total_qty": stock,
-            "available_qty": stock,
-            "reserved_qty": 0,
-            "in_transit_qty": 0,
-            "delivered_qty": 0,
-        },
-        {
-            **common,
-            "SK": f"NEED#{place}#{SKU}",
-            "entity_type": "SHELTER_NEED",
-            "shelter_id": place,
-            "sku": SKU,
-            "requested_qty": NEED_QTY,
-            "pledged_qty": 0,
-            "delivered_qty": 0,
-            "open_qty": NEED_QTY,
-            "version": 1,
-            "updated_at": iso(utc_now()),
-        },
-    ]
 
 
 def _all_at_once(commands: list[dict]) -> list[Outcome]:

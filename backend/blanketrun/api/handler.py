@@ -16,6 +16,7 @@ from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, pickup
 from blanketrun.ledger.needs import set_need
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
+from blanketrun.storm.ids import is_storm_place
 
 logger = Logger()
 tracer = Tracer()
@@ -71,7 +72,7 @@ def create_claim(sid: str):
             "body": claim_body,
             "pickup_lease_s": int(meta["pickup_lease_s"]),
             "ttl": int(meta["ttl"]),
-            "simulated": False,
+            "simulated": is_storm_place(claim_body["hub_id"]),
         }
     )
     return json_response(

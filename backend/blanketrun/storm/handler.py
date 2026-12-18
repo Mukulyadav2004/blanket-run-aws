@@ -6,6 +6,8 @@ from blanketrun.api.errors import install_error_handlers, json_response
 from blanketrun.api.requests import int_field, json_body, session_meta
 from blanketrun.common.metrics import count, metrics
 from blanketrun.ledger.claims import idempotency_config
+from blanketrun.storm.hub import SKU, open_storm_hub
+from blanketrun.storm.ids import new_run_id
 from blanketrun.storm.runner import run_storm
 
 logger = Logger()
@@ -14,6 +16,7 @@ app = APIGatewayHttpResolver()
 install_error_handlers(app)
 
 MAX_UNIQUE = 64  # one thread and one connection each
+DEFAULT_STOCK = 10
 
 
 @app.post("/sessions/<sid>/demo/storm")
@@ -22,10 +25,20 @@ def storm(sid: str):
     body = json_body(app)
     unique = int_field(body, "unique", 1, MAX_UNIQUE, default=45)
     replays = int_field(body, "replays", 0, MAX_UNIQUE, default=5)
-    stock = int_field(body, "stock", 1, MAX_UNIQUE, default=10)
+    stock = int_field(body, "stock", 1, MAX_UNIQUE, default=DEFAULT_STOCK)
     report = run_storm(session_meta(sid), sid, unique, replays, stock)
     logger.info("Storm finished", extra={"sid": sid, "report": report})
     return json_response(200, report)
+
+
+@app.post("/sessions/<sid>/demo/storm-hub")
+@tracer.capture_method
+def storm_hub(sid: str):
+    """Set the stage for a storm that claims over HTTP (scripts/storm_http.py)."""
+    stock = int_field(json_body(app), "stock", 1, MAX_UNIQUE, default=DEFAULT_STOCK)
+    run = new_run_id()
+    place = open_storm_hub(sid, run, stock, int(session_meta(sid)["ttl"]))
+    return json_response(201, {"run_id": run, "hub_id": place, "shelter_id": place, "sku": SKU, "stock": stock})
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)

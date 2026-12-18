@@ -24,6 +24,12 @@ def test_lambdas_are_arm64_python312_with_bounded_timeout(template):
         assert props["Timeout"] <= 60
 
 
+def test_storm_finishes_before_api_gateway_gives_up(template):
+    template.has_resource_properties(
+        "AWS::Lambda::Function", {"Handler": "blanketrun.storm.handler.handler", "Timeout": 28}
+    )
+
+
 def test_no_reserved_concurrency(template):
     for fn in template.find_resources("AWS::Lambda::Function").values():
         assert "ReservedConcurrentExecutions" not in fn["Properties"]
@@ -58,6 +64,7 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/claims/{id}/deliver",
         "PUT /sessions/{sid}/shelters/{id}/needs/{sku}",
         "POST /sessions/{sid}/demo/storm",
+        "POST /sessions/{sid}/demo/storm-hub",
     }
     template.has_resource_properties(
         "AWS::ApiGatewayV2::Stage",
@@ -68,7 +75,11 @@ def test_http_api_routes_and_throttling(template):
             ),
             "RouteSettings": {
                 route: {"ThrottlingRateLimit": 1, "ThrottlingBurstLimit": 2}
-                for route in ("POST /sessions", "POST /sessions/{sid}/demo/storm")
+                for route in (
+                    "POST /sessions",
+                    "POST /sessions/{sid}/demo/storm",
+                    "POST /sessions/{sid}/demo/storm-hub",
+                )
             },
         },
     )

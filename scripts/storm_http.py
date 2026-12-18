@@ -1,6 +1,6 @@
 """Over-the-wire storm: send concurrent claims, then replays, through the HTTP API and check the result.
 
-It creates its own session and claims BLANKET_WOOL one at a time from hub alpha for shelter b.
+It creates its own session and a fresh storm hub, like StormFn, and claims one blanket per request.
 At most --concurrency requests are in flight, because a new AWS account runs few Lambdas at once.
 """
 
@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from blanketrun.common.invariants import check
 
-HUB, SHELTER, SKU = "alpha", "b", "BLANKET_WOOL"
 MAX_TRIES = 10
 
 
@@ -26,12 +25,15 @@ async def main() -> int:
     parser.add_argument("--url", default="http://localhost:8787")
     parser.add_argument("--unique", type=int, default=45)
     parser.add_argument("--replays", type=int, default=5)
+    parser.add_argument("--stock", type=int, default=10)
     parser.add_argument("--concurrency", type=int, default=8)
     args = parser.parse_args()
     semaphore = asyncio.Semaphore(args.concurrency)
 
     async with httpx.AsyncClient(base_url=args.url.rstrip("/"), timeout=30) as client:
         sid = (await client.post("/sessions")).raise_for_status().json()["sid"]
+        created = await client.post(f"/sessions/{sid}/demo/storm-hub", json={"stock": args.stock})
+        target = {name: created.raise_for_status().json()[name] for name in ("hub_id", "shelter_id", "sku")}
 
         async def board() -> dict:
             return (await client.get(f"/sessions/{sid}/board")).raise_for_status().json()
@@ -42,15 +44,14 @@ async def main() -> int:
                     response = await client.post(
                         f"/sessions/{sid}/claims",
                         headers={"X-Actor": f"vol:sim-{number:02d}", "Idempotency-Key": key},
-                        json={"hub_id": HUB, "shelter_id": SHELTER, "sku": SKU, "qty": 1},
+                        json={**target, "qty": 1},
                     )
                     if response.status_code not in (429, 503):
                         break
                     await asyncio.sleep(0.25 * (attempt + 1))
                 return response
 
-        stock, need = find_rows(await board())
-        expected = min(args.unique, stock["available_qty"], need["open_qty"])
+        expected = min(args.unique, args.stock)
         keys = {number: str(uuid.uuid4()) for number in range(1, args.unique + 1)}
         answers = await asyncio.gather(*(claim(*item) for item in keys.items()))
         responses = dict(zip(keys, answers, strict=True))
@@ -67,14 +68,13 @@ async def main() -> int:
         )
         after = await board()
 
-    stock_after, _ = find_rows(after)
-    refused = outcomes["OUT_OF_STOCK"] + outcomes["NEED_FILLED"]
+    [hub_stock] = [row for row in after["stock"] if row["hub_id"] == target["hub_id"]]
     checks = [
         ("committed", outcomes["COMMITTED"], expected),
-        ("refused", refused, args.unique - expected),
+        ("out of stock", outcomes["OUT_OF_STOCK"], args.unique - expected),
         ("distinct claim ids", len(set(winners.values())), expected),
         ("replays with the original claim", replays_ok, min(args.replays, expected)),
-        ("stock deducted", stock["available_qty"] - stock_after["available_qty"], expected),
+        ("stock deducted", args.stock - hub_stock["available_qty"], expected),
     ]
     results = [(name, actual == wanted, f"{actual} (expected {wanted})") for name, actual, wanted in checks]
     results += [
@@ -92,12 +92,6 @@ def code(response: httpx.Response) -> str:
         return response.json()["code"]
     except (ValueError, KeyError):
         return f"HTTP_{response.status_code}"
-
-
-def find_rows(board: dict) -> tuple[dict, dict]:
-    stock = next(row for row in board["stock"] if (row["hub_id"], row["sku"]) == (HUB, SKU))
-    need = next(row for row in board["needs"] if (row["shelter_id"], row["sku"]) == (SHELTER, SKU))
-    return stock, need
 
 
 if __name__ == "__main__":

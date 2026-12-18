@@ -94,3 +94,20 @@ def test_storm_retries_contention_like_a_client(session, monkeypatch):
     assert calls[0] == calls[1]
     assert (report["committed"], report["conflict_retries"]) == (1, 8)
     assert report["passed"], report["invariants"]
+
+
+def test_storm_hub_route_gives_a_target_for_claims_over_http(local):
+    sid = local.seed()
+    response = local.request("POST", f"/sessions/{sid}/demo/storm-hub")
+    hub = json.loads(response.body)
+    assert (response.status, hub["stock"]) == (201, 10)
+    assert hub["hub_id"] == hub["shelter_id"] == f"storm-{hub['run_id']}"
+
+    body = {name: hub[name] for name in ("hub_id", "shelter_id", "sku")}
+    headers = {"X-Actor": "vol:sim-01", "Idempotency-Key": "k1"}
+    response = local.request("POST", f"/sessions/{sid}/claims", headers, json.dumps({**body, "qty": 10}))
+    assert response.status == 201
+    assert json.loads(response.body)["claim"]["simulated"] is True
+    headers["Idempotency-Key"] = "k2"
+    response = local.request("POST", f"/sessions/{sid}/claims", headers, json.dumps({**body, "qty": 1}))
+    assert json.loads(response.body)["code"] == "OUT_OF_STOCK"

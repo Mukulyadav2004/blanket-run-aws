@@ -42,8 +42,8 @@ class BlanketRunStack(Stack):
         self._code = lambda_.Code.from_asset(code_path)
         http_functions = {
             "ApiFn": self._function("ApiFn", HTTP_FUNCTIONS["ApiFn"], memory_mb=512, timeout_s=15),
-            # 1769 MB is one full vCPU, for the storm's threads.
-            "StormFn": self._function("StormFn", HTTP_FUNCTIONS["StormFn"], memory_mb=1769, timeout_s=60),
+            # 1769 MB is one full vCPU, for the storm's threads. API Gateway gives up after 30 s.
+            "StormFn": self._function("StormFn", HTTP_FUNCTIONS["StormFn"], memory_mb=1769, timeout_s=28),
         }
         for function in http_functions.values():
             table.grant_read_write_data(function)
