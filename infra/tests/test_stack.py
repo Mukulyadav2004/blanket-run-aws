@@ -56,6 +56,7 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/claims",
         "POST /sessions/{sid}/claims/{id}/pickup",
         "POST /sessions/{sid}/claims/{id}/deliver",
+        "PUT /sessions/{sid}/shelters/{id}/needs/{sku}",
         "POST /sessions/{sid}/demo/storm",
     }
     template.has_resource_properties(

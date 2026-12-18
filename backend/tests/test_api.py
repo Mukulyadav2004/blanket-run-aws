@@ -172,3 +172,17 @@ def test_pickup_and_deliver_routes(session):
 
     status, error = call("POST", "/sessions/abcd1234/claims/nope/pickup")
     assert (status, error["code"]) == (404, "CLAIM_NOT_FOUND")
+
+
+def test_update_need_route(session):
+    path = "/sessions/abcd1234/shelters/a/needs/BLANKET_WOOL"
+    status, body = call("PUT", path, '{"requested_qty":0,"expected_version":1}')
+    assert (status, body["surplus_qty"], body["need"]["version"]) == (200, 15, 2)
+
+    status, error = call("PUT", path, '{"requested_qty":5,"expected_version":1}')
+    assert (status, error["code"], error["live"]["version"]) == (409, "STALE_VERSION", 2)
+
+    for bad in ("{}", '{"requested_qty":-1}', '{"requested_qty":1,"severity":"BAD"}'):
+        status, error = call("PUT", path, bad)
+        assert (status, error["code"]) == (400, "INVALID_BODY")
+    assert call("PUT", "/sessions/nope0000/shelters/a/needs/BLANKET_WOOL", '{"requested_qty":1}')[0] == 404

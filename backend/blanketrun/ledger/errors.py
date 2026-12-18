@@ -48,3 +48,8 @@ class LeaseExpired(LedgerError):
 class BadState(LedgerError):
     code = "BAD_STATE"
     message = "The claim's current status does not allow this."
+
+
+class StaleVersion(LedgerError):
+    code = "STALE_VERSION"
+    message = "Someone else updated this need first. Check the latest numbers."

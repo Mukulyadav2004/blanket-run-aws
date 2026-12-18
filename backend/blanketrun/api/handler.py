@@ -1,5 +1,6 @@
 import secrets
 import string
+import sys
 
 from aws_lambda_powertools import Logger, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver
@@ -13,6 +14,7 @@ from blanketrun.common.store import get_table, load_session, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, pickup
+from blanketrun.ledger.needs import set_need
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
 
 logger = Logger()
@@ -22,6 +24,8 @@ install_error_handlers(app)
 
 SID_ALPHABET = string.ascii_lowercase + string.digits
 MAX_CLAIM_QTY = 1000
+MAX_NEED_QTY = 10_000
+SEVERITIES = ("NORMAL", "CRITICAL")
 
 
 @app.post("/sessions")
@@ -89,6 +93,21 @@ def pickup_claim(sid: str, claim_id: str):
 def deliver_claim(sid: str, claim_id: str):
     session_meta(sid)
     return json_response(200, {"claim": deliver(sid, claim_id)})
+
+
+@app.put("/sessions/<sid>/shelters/<shelter_id>/needs/<sku>")
+@tracer.capture_method
+def update_need(sid: str, shelter_id: str, sku: str):
+    body = json_body(app)
+    requested_qty = int_field(body, "requested_qty", 0, MAX_NEED_QTY)
+    expected_version = None
+    if body.get("expected_version") is not None:
+        expected_version = int_field(body, "expected_version", 1, sys.maxsize)
+    severity = body.get("severity")
+    if severity is not None and severity not in SEVERITIES:
+        raise ApiError(400, "INVALID_BODY", f"severity must be one of {', '.join(SEVERITIES)}.")
+    session_meta(sid)
+    return json_response(200, set_need(sid, shelter_id, sku, requested_qty, expected_version, severity))
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)
