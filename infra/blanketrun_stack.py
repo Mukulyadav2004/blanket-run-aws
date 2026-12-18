@@ -20,6 +20,8 @@ from aws_cdk import aws_stepfunctions_tasks as tasks
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
 from constructs import Construct
 
+from monitoring import Monitoring
+
 ROOT = Path(__file__).resolve().parent.parent
 CORE_BUILD = ROOT / "build" / "core"
 AI_BUILD = ROOT / "build" / "ai"
@@ -62,6 +64,7 @@ class BlanketRunStack(Stack):
         table = self._table(MAIN_TABLE)
         idempotency_table = self._table(IDEMPOTENCY_TABLE)
 
+        self._dead_letters: dict[str, sqs.Queue] = {}  # by what feeds them
         self._environment = {
             "TABLE_NAME": table.table_name,
             "IDEMPOTENCY_TABLE": idempotency_table.table_name,
@@ -88,8 +91,9 @@ class BlanketRunStack(Stack):
         for function in (lease_fn, reconciler_fn):
             function.add_environment("ALERT_TOPIC_ARN", alerts.topic_arn)
             alerts.grant_publish(function)
-        self._weather(table)
-        self._stream_router(table, self._lease_workflow(lease_fn), reconciler_fn)
+        lease_workflow = self._lease_workflow(lease_fn)
+        router_fn = self._stream_router(table, lease_workflow, reconciler_fn)
+        weather_fn = self._weather(table)
 
         http_api = apigw.HttpApi(
             self,
@@ -125,11 +129,27 @@ class BlanketRunStack(Stack):
                 stage.node.add_dependency(*added)  # route settings need the route to exist
         stage.node.default_child.route_settings = route_settings
 
+        Monitoring(
+            self,
+            "Monitoring",
+            http_api=http_api,
+            functions={
+                **http_functions,
+                "LeaseFn": lease_fn,
+                "ReconcilerFn": reconciler_fn,
+                "StreamRouterFn": router_fn,
+                "WeatherFn": weather_fn,
+            },
+            dead_letters=self._dead_letters,
+            lease_workflow=lease_workflow,
+            alerts=alerts,
+        )
+
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
 
-    def _weather(self, table: dynamodb.Table) -> None:
+    def _weather(self, table: dynamodb.Table) -> lambda_.Function:
         # Long enough for two tries at the forecast.
         weather_fn = self._function("WeatherFn", WEATHER_HANDLER, memory_mb=256, timeout_s=20)
         table.grant(weather_fn, "dynamodb:PutItem")
@@ -137,12 +157,30 @@ class BlanketRunStack(Stack):
             self,
             "WeatherSchedule",
             schedule=scheduler.ScheduleExpression.rate(Duration.minutes(WEATHER_EVERY_MINUTES)),
-            target=scheduler_targets.LambdaInvoke(weather_fn, retry_attempts=2),
+            target=scheduler_targets.LambdaInvoke(
+                weather_fn, retry_attempts=2, dead_letter_queue=self._dead_letter_queue("WeatherSchedule")
+            ),
         )
+        return weather_fn
+
+    def _dead_letter_queue(self, source: str) -> sqs.Queue:
+        """Keeps what could not be handled. Every queue made here gets an alarm."""
+        queue = sqs.Queue(self, f"{source}Dlq", retention_period=Duration.days(14), enforce_ssl=True)
+        self._dead_letters[source] = queue
+        return queue
 
     def _alerts(self) -> sns.Topic:
         """Emails for the coordinator. The address is given at deploy time, so it never enters the repo."""
         topic = sns.Topic(self, "Alerts", display_name="Blanket Run", enforce_ssl=True)
+        # enforce_ssl gives the topic a policy of its own, which drops the default that lets alarms in.
+        topic.add_to_resource_policy(
+            iam.PolicyStatement(
+                principals=[iam.ServicePrincipal("cloudwatch.amazonaws.com")],
+                actions=["sns:Publish"],
+                resources=[topic.topic_arn],
+                conditions={"StringEquals": {"aws:SourceAccount": self.account}},
+            )
+        )
         if address := self.node.try_get_context("alertEmail"):
             topic.add_subscription(subscriptions.EmailSubscription(address))
         return topic
@@ -158,7 +196,7 @@ class BlanketRunStack(Stack):
         )
         self._allow_ai(reconciler_fn)
         table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem")
-        dead_letters = sqs.Queue(self, "ReconcilerDlq", retention_period=Duration.days(14), enforce_ssl=True)
+        dead_letters = self._dead_letter_queue("Reconciler")
         reconciler_fn.configure_async_invoke(
             retry_attempts=2, on_failure=destinations.SqsDestination(dead_letters)
         )
@@ -195,12 +233,12 @@ class BlanketRunStack(Stack):
 
     def _stream_router(
         self, table: dynamodb.Table, lease_workflow: sfn.StateMachine, reconciler_fn: lambda_.Function
-    ) -> None:
+    ) -> lambda_.Function:
         router_fn = self._function("StreamRouterFn", STREAM_HANDLER, memory_mb=512, timeout_s=30)
         router_fn.add_environment("LEASE_STATE_MACHINE_ARN", lease_workflow.state_machine_arn)
         lease_workflow.grant_start_execution(router_fn)
         self._let_start(router_fn, reconciler_fn)
-        dead_letters = sqs.Queue(self, "StreamRouterDlq", retention_period=Duration.days(14), enforce_ssl=True)
+        dead_letters = self._dead_letter_queue("StreamRouter")
         router_fn.add_event_source(
             event_sources.DynamoEventSource(
                 table,
@@ -217,6 +255,7 @@ class BlanketRunStack(Stack):
                 ],
             )
         )
+        return router_fn
 
     def _lease_workflow(self, lease_fn: lambda_.Function) -> sfn.StateMachine:
         """Wait for each deadline of a claim, then let LeaseFn decide. Input: {sid, claim_id, lease_expires_at}."""

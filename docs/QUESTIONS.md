@@ -24,6 +24,7 @@
 - **T25, multiplier:** Code Frost multiplies every option's score by 1.5. It applies to all shelters alike, so it raises the stored score but never changes which shelter is suggested.
 - **T24, what sends an email:** a late delivery, a claim timer that failed, and a surplus that no other shelter can take. An expired pickup sends nothing, because the stock goes back by itself. Simulated claims never send one. An email that cannot be sent is logged and counted (`AlertFailed`), and the work goes on.
 - **T24, address:** `make deploy ALERT_EMAIL=...` subscribes the coordinator. The address is never stored in the repo. Without it, later deploys remove the subscription.
+- **T26, alarms:** one per dead-letter queue (stream router, reconciler, weather schedule), one for a failed lease workflow, and one when no forecast was stored for an hour. All go to the coordinator's SNS topic. The weather alarm may go off once right after the first deploy, until the first forecast is stored.
 
 ## Decided (Fri 18 Dec)
 

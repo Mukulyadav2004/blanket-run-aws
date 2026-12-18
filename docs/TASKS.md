@@ -52,7 +52,7 @@ Each task is self-contained: files + definition of done (DoD).
 - [ ] T23 AppSync Events + polling fallback + Live/Polling badge.
 - [x] T24 SNS coordinator alerts (none for simulated claims).
 - [x] T25 WeatherFn + Scheduler + Code Frost banner + multiplier.
-- [ ] T26 CloudWatch dashboard + DLQ + weather alarms.
+- [x] T26 CloudWatch dashboard + DLQ + weather alarms.
 
 ## Block G: proof (Sunday, docs only)
 - [ ] T27 README: promise, "Judge this in 90 seconds", architecture, every claim next to its test, honest limits, AI tools used, setup.
