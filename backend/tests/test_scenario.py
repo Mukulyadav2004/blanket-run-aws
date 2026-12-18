@@ -48,4 +48,9 @@ def test_timestamps_and_ttl(items):
     assert {item["ttl"] for item in items.values()} == {ttl}
     assert items["META"]["created_at"] == "2026-12-18T06:00:00Z"
     assert items["SHELTER#d"]["need_updated_at"] == "2026-12-18T01:00:00Z"
-    assert items["CLAIM#seed-maya"]["delivery_due_at"] == "2026-12-18T06:02:00Z"
+    assert items["CLAIM#seed-maya"]["delivery_due_at"] == "2026-12-18T12:00:00Z"
+    assert "lease_expires_at" not in items["CLAIM#seed-maya"]
+
+
+def test_meta_names_its_scenario(items):
+    assert items["META"]["scenario"] == "pune-coldwave"

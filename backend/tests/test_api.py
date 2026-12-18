@@ -67,7 +67,7 @@ def test_create_session_then_get_board(body):
     assert board["sid"] == created["sid"]
     assert board["ai_enabled"] is True
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", board["server_time"])
-    assert board["volunteers"] == ["maya", "arjun", "sana", "rohit", "priya", "kabir"]
+    assert [v["name"] for v in board["volunteers"]] == ["Maya", "Arjun", "Sana", "Rohit", "Priya", "Kabir"]
     assert [h["hub_id"] for h in board["hubs"]] == ["alpha"]
     assert [s["shelter_id"] for s in board["shelters"]] == ["a", "b", "c", "d"]
     assert len(board["stock"]) == 2
@@ -76,6 +76,7 @@ def test_create_session_then_get_board(body):
 
     [claim] = board["claims"]
     assert claim["claim_id"] == "seed-maya"
+    assert claim["volunteer_id"] == board["volunteers"][0]["id"] == "vol:maya"
     assert claim["qty"] == 15 and isinstance(claim["qty"], int)
     assert board["hubs"][0]["lat"] == 18.5167
     assert "PK" not in claim and "SK" not in claim

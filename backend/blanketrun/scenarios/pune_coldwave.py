@@ -8,11 +8,17 @@ from blanketrun.common.timefmt import iso
 
 NAME = "pune-coldwave"
 CITY = "pune"
-VOLUNTEERS = ["maya", "arjun", "sana", "rohit", "priya", "kabir"]
+# Ids match claim.volunteer_id and the X-Actor header.
+VOLUNTEERS = [
+    {"id": f"vol:{name.lower()}", "name": name}
+    for name in ("Maya", "Arjun", "Sana", "Rohit", "Priya", "Kabir")
+]
 
 PICKUP_LEASE_S = 60
 DELIVERY_LEASE_S = 120
 SESSION_TTL = timedelta(hours=48)
+# Far out, so the seeded delivery does not turn OVERDUE while someone explores the demo.
+SEED_DELIVERY_DUE = timedelta(hours=6)
 
 
 def build(sid: str, now: datetime) -> list[dict]:
@@ -70,6 +76,7 @@ def build(sid: str, now: datetime) -> list[dict]:
         item(
             "META",
             "SESSION",
+            scenario=NAME,
             created_at=now_iso,
             ai_enabled=True,
             pickup_lease_s=PICKUP_LEASE_S,
@@ -105,8 +112,7 @@ def build(sid: str, now: datetime) -> list[dict]:
             volunteer_id="vol:maya",
             status="PICKED_UP",
             created_at=now_iso,
-            lease_expires_at=iso(now + timedelta(seconds=PICKUP_LEASE_S)),
-            delivery_due_at=iso(now + timedelta(seconds=DELIVERY_LEASE_S)),
+            delivery_due_at=iso(now + SEED_DELIVERY_DUE),
             simulated=False,
         ),
     ]

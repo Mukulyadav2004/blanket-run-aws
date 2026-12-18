@@ -3,7 +3,7 @@ PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
 BUILD  := build/core
 
-.PHONY: setup build-lambda test deploy invariants verify
+.PHONY: setup build-lambda test test-backend test-infra deploy invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -19,9 +19,13 @@ build-lambda:
 	cp -R backend/blanketrun $(BUILD)/blanketrun
 	find $(BUILD) -name __pycache__ -type d -prune -exec rm -rf {} +
 
-test:
-	$(PYTHON) -m pytest backend/tests
-	$(PYTHON) -m pytest infra/tests
+test: test-backend test-infra
+
+test-backend:
+	$(PYTHON) -m pytest -q backend/tests
+
+test-infra:
+	$(PYTHON) -m pytest -q infra/tests
 
 deploy: build-lambda
 	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never

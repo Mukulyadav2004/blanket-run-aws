@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from blanketrun.common.timefmt import iso
-from blanketrun.scenarios.pune_coldwave import VOLUNTEERS
+from blanketrun.scenarios import SCENARIOS
 
 # entity_type -> (board list, id attribute taken from the sort key)
 SECTIONS = {
@@ -32,7 +32,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
         "sid": sid,
         "server_time": iso(now),
         "ai_enabled": meta["ai_enabled"],
-        "volunteers": VOLUNTEERS,
+        "volunteers": SCENARIOS[meta["scenario"]].VOLUNTEERS,
         "hubs": [],
         "stock": [],
         "shelters": [],
