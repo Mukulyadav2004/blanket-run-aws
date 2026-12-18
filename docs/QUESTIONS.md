@@ -36,3 +36,53 @@
 - **T15, who may answer:** pickup, deliver, accept and decline need `X-Actor` to be the claim's volunteer, or they return 403 `NOT_YOUR_CLAIM`. Storm and demo routes are exempt.
 - **T15, need raised again:** accepting also requires shelter A's `open_qty <= -qty`. Otherwise the proposal becomes SUPERSEDED and the caller gets 409 `SURPLUS_GONE`. The reconciler then runs once more, because a smaller surplus may still fit another claim.
 - **T16, stricter guards:** the model may also name the shelter being left. The number check and the check for other shelters stay. `AiFallback` has a `reason` dimension: kill_switch (the operator's switch or the session toggle), timeout, bad_choice, foreign_name, bad_number or error.
+
+## Known, not fixed
+
+From the code quality review of Fri 18 Dec. Left as they are for the hackathon.
+
+**Ledger and API**
+- `pickup()` returns the claim as it read it before the transaction. If a reroute is accepted at the same instant, the response names the old shelter. The stored claim is right.
+- A claim may pair a real hub with a storm shelter, or the other way round. Only a hand-made request does that.
+- When the hub is empty and the shelter does not exist, the answer is `OUT_OF_STOCK` instead of `UNKNOWN_ITEM`, and it counts as a refused claim.
+- Idempotency records outlive a reset. Repeating a key from before the reset within an hour returns a claim that is gone. The reset is not one transaction either.
+- `mark_overdue` does not check the shelter, so a reroute at the same instant can leave the old shelter in the audit row.
+- A version conflict on the last retry of a need edit gives `CONTENTION` (503) instead of `STALE_VERSION` (409).
+- `ClaimConflictRetry` counts the retries of every transaction, not only of claims.
+- Ownership checks read claims and proposals that the ledger then reads again.
+- An `Idempotency-Key` of spaces only is accepted, and `claims.py` reads its table name at import.
+- The event log says "no longer critical" even if the severity was already normal, and "needs no more" for every van.
+
+**Reroutes and AI**
+- If a session's META row expires before its other rows, the reconciler fails and the event ends in its dead-letter queue. A missing shelter row does the same.
+- A surplus that fits nowhere can send the same alert again when the reconciler runs again.
+- The Bedrock client is built again for each claim. A call that times out keeps its thread until its own 8-second limit.
+- The check for other shelters compares first words only, so two shelters with the same first word would reject good answers. The number check ignores minus signs, and trips over digits in a shelter's name.
+- `wording.py` has its own list of item words, next to `common/words.py`.
+- `haversine_km` does not guard against a rounding error for places on opposite sides of the Earth.
+
+**Storm and local mode**
+- A reset during a storm can make the storm's final check fail with an error.
+- Local mode: a timer that fires while the server stops can reach the closed database; a failed start cannot be stopped cleanly; a slow forecast holds up other handlers for up to 8 seconds; the lease timers do not retry before the failsafe, as Step Functions does.
+- `publish()` creates a new boto3 session for each event.
+
+**Infrastructure and scripts**
+- LeaseFn and StormFn may do more with the table than they need to (Scan, DeleteItem). Some functions get table names they do not use.
+- No access logs for the API, no overall timeout for the lease workflow, and the reconciler's events may wait up to 6 hours, although a proposal lives for 5 minutes.
+- `boto3` is not pinned. `infra/requirements.txt` repeats `requirements-dev.txt`. Nothing uses `config/env.example.json`. `.ruff_cache/` is not in `.gitignore`.
+- `scripts/invariants.py --url` needs an address without a slash at the end, has no timeout, and sees only the latest storm. `scripts/storm_http.py` hangs with `--concurrency 0`.
+
+**Web app**
+- A slow failed poll can show "Reconnecting…" over a newer board until the next poll. Requests of an old board are not cancelled when a new one starts. Changing the persona restarts polling. The clock offset only ever moves one way.
+- The desk's exact-number form closes before the change is saved, so a failure loses what was typed. Its message does not mention a surplus. Cancel loses the keyboard focus. After a version conflict, Undo goes back to the number from before the refresh.
+- The map draws all its pins again with every new board. While the story plays on a desktop, its bar can cover the top of the map.
+- Only `board()` encodes the ids in its address. Claim retries wait a fixed time. An error without a message shows an empty notice. Malformed live events are not caught.
+- Views with a countdown draw themselves twice a second. The text size is fixed at 17 px instead of following the browser's setting. Some decorative signs are read out by screen readers. An invalid date shows as "NaN:NaN". The notices above some buttons have no space below them.
+- Small leftovers: `personaName`, the `map` ref in `Map.tsx`, the unused `rationale`, and ESLint comments without ESLint.
+
+**Tests that are missing**
+- Web components, `session.tsx`, and stopping or failing in the middle of the story.
+- HTTP answers for a successful decline and for each reroute conflict, upper limits, and calls without `X-Actor`.
+- `reroute.handler`, the reconciler skipping storm hubs, and that WeatherFn runs without the AI packages.
+- CDK: separate packages for the core and the AI function, and who may invoke the reconciler.
+- `test_events.py` runs the reconciler by hand while local mode's own may run as well. `test_local.py` waits for real seconds.

@@ -42,6 +42,7 @@ async function views(browser, size) {
   const coldWave = page.getByRole('switch', { name: 'Simulate a cold-wave night' })
   await coldWave.click()
   await page.getByText('(simulated cold wave)').waitFor()
+  await page.evaluate(() => window.scrollTo(0, 0)) // the banner is what changes
   await shoot(page, 'cold-night', false)
   await coldWave.click()
   await page.getByText('(simulated cold wave)').waitFor({ state: 'detached' })
