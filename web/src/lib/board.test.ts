@@ -1,0 +1,35 @@
+import { expect, test } from 'vitest'
+import { bestStock, isOpen, isStale, openNeeds } from './board'
+import type { Board, Need, Reroute, Shelter } from './types'
+
+const NOW = Date.parse('2026-12-18T12:00:00Z')
+const shelter = (id: string, severity: Shelter['severity'], updated = '2026-12-18T11:00:00Z') =>
+  ({ shelter_id: id, name: id, severity, need_updated_at: updated }) as Shelter
+const need = (id: string, open_qty: number) => ({ shelter_id: id, sku: 'BLANKET_WOOL', open_qty }) as Need
+
+test('critical shelters come first, then the largest need; full and storm shelters are left out', () => {
+  const board = {
+    shelters: [shelter('a', 'NORMAL'), shelter('b', 'CRITICAL'), shelter('c', 'NORMAL'), shelter('full', 'CRITICAL')],
+    needs: [need('a', 5), need('b', 2), need('c', 9), need('full', -3), need('storm-1', 90)],
+  } as Board
+  expect(openNeeds(board).map((n) => n.shelter.shelter_id)).toEqual(['b', 'c', 'a'])
+})
+
+test('storm stock is never offered to volunteers', () => {
+  const stock = (hub_id: string, available_qty: number) => ({ hub_id, sku: 'BLANKET_WOOL', available_qty })
+  const board = { stock: [stock('storm-1', 50), stock('alpha', 3), stock('empty', 0)] } as Board
+  expect(bestStock(board, 'BLANKET_WOOL')?.hub_id).toBe('alpha')
+  expect(bestStock(board, 'JACKET_CHILD')).toBeUndefined()
+})
+
+test('a need is stale after four hours', () => {
+  expect(isStale(shelter('a', 'NORMAL', '2026-12-18T08:00:00Z'), NOW)).toBe(false)
+  expect(isStale(shelter('a', 'NORMAL', '2026-12-18T07:59:00Z'), NOW)).toBe(true)
+})
+
+test('a proposal is open until it is answered or runs out', () => {
+  const proposal = { status: 'PROPOSED', expires_at: '2026-12-18T12:00:01Z' } as Reroute
+  expect(isOpen(proposal, NOW)).toBe(true)
+  expect(isOpen(proposal, NOW + 1000)).toBe(false)
+  expect(isOpen({ ...proposal, status: 'ACCEPTED' }, NOW)).toBe(false)
+})

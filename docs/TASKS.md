@@ -41,9 +41,9 @@ Each task is self-contained: files + definition of done (DoD).
 
 ## Block E: what a judge sees
 - [x] T17 Web scaffold: Vite + React + TS, api client, 3 s polling, ?s= session, three tabs. Needs: T16.
-- [ ] T18 Volunteer view: claim (Idempotency-Key per tap), pickup/deliver, lease countdown, reroute card with provenance pill. Needs: T17.
+- [x] T18 Volunteer view: claim (Idempotency-Key per tap), pickup/deliver, lease countdown, reroute card with provenance pill. Needs: T17.
 - [ ] T19 Shelter desk view: need edit, Need met, Critical, stale tag. Needs: T17.
-- [ ] T20 Judge console: storm + invariant ticks, abandoned pickup, Municipal van arrived, AI toggle, reset, event log, SIMULATED badges. Needs: T18, T19.
+- [x] T20 Judge console: storm + invariant ticks, abandoned pickup, Municipal van arrived, AI toggle, reset, event log, SIMULATED badges. Needs: T18, T19.
 - [ ] T21 "Play the whole story": storm -> abandoned pickup -> van -> accept, captions, own session. Needs: T20.
 - [ ] T22 Outcome tally from real data: delivered, oversells refused (META counter), returned by leases, reroutes accepted. Needs: T20.
 - [ ] HUMAN H5 Amplify deploy + stranger test.

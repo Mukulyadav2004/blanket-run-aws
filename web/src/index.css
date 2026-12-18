@@ -57,3 +57,60 @@
     }
   }
 }
+
+/* The map, at night. */
+.leaflet-container {
+  background: var(--color-dusk);
+  font-family: var(--font-sans);
+}
+
+.leaflet-tile-pane {
+  filter: invert(1) hue-rotate(185deg) saturate(0.45) brightness(0.95) contrast(0.85);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: rgb(19 27 44 / 0.85);
+  color: var(--color-mist);
+  font-size: 12px;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-paper);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  border-color: var(--color-line);
+  background: var(--color-dusk);
+  color: var(--color-paper);
+}
+
+.map-pin {
+  border: 3px solid var(--color-night);
+  border-radius: 50%;
+  background: var(--color-mist);
+}
+
+.map-hub {
+  border-radius: 4px;
+  background: var(--color-paper);
+}
+
+.map-critical {
+  background: var(--color-lamp);
+}
+
+.map-label.leaflet-tooltip {
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(19 27 44 / 0.9);
+  box-shadow: none;
+  color: var(--color-paper);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.map-label.leaflet-tooltip::before {
+  display: none;
+}
