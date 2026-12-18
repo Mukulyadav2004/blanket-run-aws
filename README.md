@@ -1,0 +1,27 @@
+# Blanket Run
+
+A serverless dispatch ledger for winter blanket drives: volunteers claim stock from hubs for shelters, and every blanket stays accounted for.
+
+Built for the WeMakeDevs x AWS Winter Hacks (Dec 17–20, 2026).
+
+## AI tools used
+
+TODO: list the AI tools used and what they were used for.
+
+## Setup
+
+Prerequisites: Python 3.12, Node.js (for `npx aws-cdk`), and AWS credentials. Docker is not needed.
+
+```sh
+make setup                                       # create .venv and install dev dependencies
+make test                                        # backend + infra tests
+
+# once per AWS account
+PATH="$PWD/.venv/bin:$PATH" npx aws-cdk@2 bootstrap aws://<account-id>/ap-south-1
+
+make deploy                                      # build the Lambda and deploy; prints ApiUrl
+
+curl -X POST "$ApiUrl/sessions"                  # returns {"sid": "..."}
+curl "$ApiUrl/sessions/<sid>/board"
+make invariants SID=<sid>                        # check the stock ledger of a session
+```

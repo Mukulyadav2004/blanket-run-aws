@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+cdk.out/
+node_modules/
+.env*
+config/env.json
+.DS_Store
