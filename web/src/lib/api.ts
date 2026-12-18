@@ -114,7 +114,12 @@ export const api = {
       body: edit,
     }),
 
-  storm: (sid: string) => request<StormReport>('POST', `/sessions/${sid}/demo/storm`, { actor: 'judge', body: {} }),
+  storm: (sid: string) =>
+    persist(
+      () => request<StormReport>('POST', `/sessions/${sid}/demo/storm`, { actor: 'judge', body: {} }),
+      ['BUSY'],
+      3,
+    ),
 
   reset: (sid: string) =>
     persist(() => request<{ sid: string }>('POST', `/sessions/${sid}/demo/reset`, { actor: 'judge' }), ['BUSY'], 3),
