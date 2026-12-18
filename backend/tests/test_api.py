@@ -2,14 +2,10 @@ import json
 import re
 from types import SimpleNamespace
 
-import boto3
 import pytest
-from moto import mock_aws
 
 from blanketrun.api.handler import handler
 from blanketrun.common.store import get_table
-from blanketrun.common.topology import MAIN_TABLE
-from blanketrun.local.dynamodb import create_table
 
 CONTEXT = SimpleNamespace(
     function_name="ApiFn",
@@ -19,13 +15,7 @@ CONTEXT = SimpleNamespace(
 )
 
 
-@pytest.fixture(autouse=True)
-def table():
-    with mock_aws():
-        get_table.cache_clear()
-        create_table(MAIN_TABLE)
-        yield boto3.resource("dynamodb").Table(MAIN_TABLE.name)
-        get_table.cache_clear()
+pytestmark = pytest.mark.usefixtures("tables")
 
 
 def call(method, path, body=None):
@@ -95,8 +85,8 @@ def test_bad_create_requests_are_400(body, code):
     assert error["code"] == code and error["message"]
 
 
-def test_unexpected_errors_use_the_error_shape(table):
-    table.delete()
+def test_unexpected_errors_use_the_error_shape():
+    get_table().delete()
     status, error = call("GET", "/sessions/abcd1234/board")
     assert status == 500
     assert error["code"] == "INTERNAL"

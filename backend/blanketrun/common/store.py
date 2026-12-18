@@ -5,6 +5,13 @@ from functools import lru_cache
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.types import TypeSerializer
+from botocore.config import Config
+
+# The storm uses one connection per thread.
+CLIENT_CONFIG = Config(max_pool_connections=64, retries={"mode": "standard", "max_attempts": 3})
+
+_serializer = TypeSerializer()
 
 
 def session_pk(sid: str) -> str:
@@ -14,6 +21,17 @@ def session_pk(sid: str) -> str:
 @lru_cache(maxsize=1)
 def get_table():
     return boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+
+
+@lru_cache(maxsize=1)
+def get_client():
+    """Low-level client, for transactions. Unlike the table resource, it can be shared between threads."""
+    return boto3.client("dynamodb", config=CLIENT_CONFIG)
+
+
+def to_attributes(values: dict) -> dict:
+    """Convert plain values to DynamoDB attribute values."""
+    return {name: _serializer.serialize(value) for name, value in values.items()}
 
 
 def load_session(table, sid: str) -> list[dict]:

@@ -18,3 +18,28 @@ os.environ.update(
 os.environ.pop("AWS_PROFILE", None)
 
 import moto  # noqa: E402, F401  (imported first, so that it patches every boto3 client)
+import pytest  # noqa: E402
+from moto import mock_aws  # noqa: E402
+
+from blanketrun.common.store import get_table, load_session, write_items  # noqa: E402
+from blanketrun.common.timefmt import utc_now  # noqa: E402
+from blanketrun.common.topology import IDEMPOTENCY_TABLE, MAIN_TABLE  # noqa: E402
+from blanketrun.local.dynamodb import create_table  # noqa: E402
+from blanketrun.scenarios import pune_coldwave  # noqa: E402
+
+SID = "abcd1234"
+
+
+@pytest.fixture
+def tables():
+    with mock_aws():
+        create_table(MAIN_TABLE)
+        create_table(IDEMPOTENCY_TABLE)
+        yield
+
+
+@pytest.fixture
+def session(tables):
+    """A seeded session. Call it to read the items, by sort key."""
+    write_items(get_table(), pune_coldwave.build(SID, utc_now()))
+    return lambda: {item["SK"]: item for item in load_session(get_table(), SID)}

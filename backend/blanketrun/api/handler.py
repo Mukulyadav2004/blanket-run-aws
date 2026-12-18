@@ -2,20 +2,19 @@ import json
 import secrets
 import string
 
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response, content_types
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.logging import correlation_paths
-from aws_lambda_powertools.metrics import MetricUnit
 
 from blanketrun.api.board import build_board
+from blanketrun.common.metrics import count, metrics
 from blanketrun.common.store import get_table, load_session, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
 
 logger = Logger()
 tracer = Tracer()
-metrics = Metrics(namespace="BlanketRun")
 app = APIGatewayHttpResolver()
 
 SID_ALPHABET = string.ascii_lowercase + string.digits
@@ -69,7 +68,7 @@ def create_session():
 
     sid = "".join(secrets.choice(SID_ALPHABET) for _ in range(8))
     write_items(get_table(), scenario.build(sid, utc_now()))
-    metrics.add_metric(name="SessionsCreated", unit=MetricUnit.Count, value=1)
+    count("SessionsCreated")
     logger.info("Session created", extra={"sid": sid, "scenario": name})
     return _json(201, {"sid": sid})
 
@@ -90,5 +89,5 @@ def handler(event, context):
     actor = (event.get("headers") or {}).get("x-actor")  # payload v2 lower-cases header names
     if actor:
         logger.append_keys(actor=actor)
-    metrics.add_metric(name="Requests", unit=MetricUnit.Count, value=1)
+    count("Requests")
     return app.resolve(event, context)
