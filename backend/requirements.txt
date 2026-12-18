@@ -1,0 +1,3 @@
+# boto3/botocore come from the Lambda runtime. The tracer extra adds aws-xray-sdk,
+# which Powertools Tracer needs once active tracing is on.
+aws-lambda-powertools[tracer]>=3,<4
