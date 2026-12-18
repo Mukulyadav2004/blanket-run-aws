@@ -1,10 +1,42 @@
-"""Put a reroute proposal into words."""
+"""Put a reroute proposal into words, with Amazon Nova if possible and a template if not.
 
-from typing import NamedTuple
+The model picks an option by its index and writes two short texts. Shelter ids and quantities always
+come from code. Anything wrong with the answer means the template is used, so this never fails.
+"""
+
+import json
+import os
+import queue
+import re
+import threading
+from collections.abc import Callable
+from typing import Literal, NamedTuple
+
+from aws_lambda_powertools import Logger, single_metric
+from aws_lambda_powertools.metrics import MetricUnit
+from aws_lambda_powertools.utilities import parameters
+from pydantic import BaseModel, Field
 
 from blanketrun.reroute.scorer import Option
 
+logger = Logger()
+
 ITEM_WORDS = {"BLANKET_WOOL": "blankets", "JACKET_ADULT": "jackets", "JACKET_CHILD": "kids' jackets"}
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
+SYSTEM_PROMPT = (
+    "You are Blanket Run's winter dispatch assistant. Choose ONE option by its index. "
+    "Prefer shelters marked CRITICAL and short detours. "
+    "Name only the shelter you chose, and use only numbers that appear in its option. "
+    "Write the volunteer message in friendly Hinglish, under 200 characters. "
+    "Write the rationale for the coordinator in one English sentence."
+)
+
+
+class Wording(BaseModel):
+    choice: int = Field(ge=0, le=2, description="Index of the chosen option")
+    rationale: str = Field(min_length=10, max_length=220)
+    volunteer_message: str = Field(min_length=10, max_length=200)
+    language: Literal["hinglish", "english"]
 
 
 class Plan(NamedTuple):
@@ -12,6 +44,26 @@ class Plan(NamedTuple):
     rationale: str
     volunteer_message: str
     source: str
+
+
+class Rejected(Exception):
+    """The model's answer broke a rule."""
+
+
+def plan_reroute(
+    options: list[Option], *, sku: str, qty: int, shelter_names: set[str], session_flag: bool, seconds: float
+) -> Plan:
+    """Choose an option and word it, spending at most `seconds` on the model. Never raises."""
+    if seconds > 0 and _ai_enabled(session_flag):
+        try:
+            answer = _within(seconds, lambda: _ask(options, sku, qty))
+            _check(answer, options, qty, shelter_names)
+            return Plan(answer.choice, answer.rationale, answer.volunteer_message, "BEDROCK_NOVA")
+        except Exception as error:
+            logger.warning("AI wording not used", extra={"reason": f"{type(error).__name__}: {error}"})
+            with single_metric(name="AiFallback", unit=MetricUnit.Count, value=1, namespace="BlanketRun"):
+                pass
+    return template_plan(options, sku)
 
 
 def template_plan(options: list[Option], sku: str) -> Plan:
@@ -24,3 +76,82 @@ def template_plan(options: list[Option], sku: str) -> Plan:
         volunteer_message=f"{best.name} ko abhi {item} chahiye — sirf {best.detour_km:.1f} km extra. Wahan le jaoge?",
         source="DETERMINISTIC_FALLBACK",
     )
+
+
+def _ai_enabled(session_flag: bool) -> bool:
+    """Deployed with AI, switched on for this session, and not stopped by the operator's kill switch."""
+    if os.environ.get("AI_AVAILABLE") != "true" or not session_flag:
+        return False
+    try:
+        return parameters.get_parameter(os.environ["AI_PARAMETER"], max_age=60) == "true"
+    except Exception:
+        logger.exception("Could not read the AI kill switch, so AI stays off")
+        return False
+
+
+def _ask(options: list[Option], sku: str, qty: int) -> Wording:
+    choices = [
+        {
+            "index": index,
+            "name": option.name,
+            "severity": option.severity,
+            "open_qty": option.open_qty,
+            "detour_km": round(option.detour_km, 1),
+            "need_may_be_outdated": option.stale,
+        }
+        for index, option in enumerate(options)
+    ]
+    prompt = json.dumps({"item": ITEM_WORDS.get(sku, "items"), "qty": qty, "options": choices}, ensure_ascii=False)
+    return _build_agent()(prompt, structured_output_model=Wording).structured_output
+
+
+def _build_agent():
+    # Imported here, because Strands is slow to load and not needed when AI is off.
+    from botocore.config import Config
+    from strands import Agent
+    from strands.models import BedrockModel
+
+    model = BedrockModel(
+        model_id=os.environ["BEDROCK_MODEL_ID"],
+        region_name=os.environ["BEDROCK_REGION"],
+        streaming=False,
+        boto_client_config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 1}),
+    )
+    return Agent(model=model, system_prompt=SYSTEM_PROMPT, callback_handler=None)
+
+
+def _within(seconds: float, work: Callable[[], Wording]) -> Wording:
+    """Run work in a thread of its own, so a call that hangs can never block the next one."""
+    outcome: queue.SimpleQueue = queue.SimpleQueue()
+
+    def run() -> None:
+        try:
+            outcome.put((work(), None))
+        except Exception as error:
+            outcome.put((None, error))
+
+    threading.Thread(target=run, name="ai-wording", daemon=True).start()
+    try:
+        answer, error = outcome.get(timeout=seconds)
+    except queue.Empty:
+        raise TimeoutError(f"No answer within {seconds:.1f} s") from None
+    if error is not None:
+        raise error
+    return answer
+
+
+def _check(answer: Wording, options: list[Option], qty: int, shelter_names: set[str]) -> None:
+    if not isinstance(answer, Wording):
+        raise Rejected("no structured answer")
+    if answer.choice >= len(options):
+        raise Rejected(f"choice {answer.choice} of {len(options)} options")
+    chosen = options[answer.choice]
+    text = f"{answer.rationale} {answer.volunteer_message}"
+    for name in shelter_names - {chosen.name}:
+        # People shorten names, so the first word ("Hadapsar") already counts as naming the shelter.
+        if re.search(rf"\b{re.escape(name.split()[0])}\b", text, re.IGNORECASE):
+            raise Rejected(f"names another shelter: {name}")
+    allowed = {float(qty), float(chosen.open_qty), round(chosen.detour_km, 1)}
+    wrong = [number for number in NUMBER.findall(text) if float(number) not in allowed]
+    if wrong:
+        raise Rejected(f"numbers that are not in the option: {', '.join(wrong)}")

@@ -4,6 +4,7 @@ This only writes proposals. Nothing moves until the volunteer accepts one.
 """
 
 import hashlib
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -15,13 +16,14 @@ from botocore.exceptions import ClientError
 from blanketrun.common.store import get_table, load_session, session_pk
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.reroute.scorer import Option, pick_excess, rank_options
-from blanketrun.reroute.wording import Plan, template_plan
+from blanketrun.reroute.wording import Plan, plan_reroute
 
 logger = Logger()
 
 IN_FLIGHT = ("CLAIMED", "PICKED_UP", "OVERDUE")
 PROPOSAL_LIFETIME = timedelta(minutes=5)
 MAX_OPTIONS = 3
+AI_SECONDS = 10  # for all claims of one run together, well within the Lambda timeout
 
 
 def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
@@ -45,12 +47,20 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
     claims = [c for c in session.claims if c["shelter_id"] == shelter_id and c["claim_id"] not in skip]
 
     created = []
+    ai_deadline = time.monotonic() + AI_SECONDS
     for claim in pick_excess(claims, surplus):
         options = session.options_for(claim)[:MAX_OPTIONS]
         if not options:
             logger.warning("No shelter can take this claim", extra={"sid": sid, "claim_id": claim["claim_id"]})
             continue
-        plan = template_plan(options, sku)
+        plan = plan_reroute(
+            options,
+            sku=sku,
+            qty=claim["qty"],
+            shelter_names={shelter["name"] for shelter in session.shelters.values()},
+            session_flag=session.ai_enabled,
+            seconds=ai_deadline - time.monotonic(),
+        )
         chosen = options[plan.choice]
         reroute_id = _proposal_id(sid, claim["claim_id"], version, session.superseded(claim, version))
         if _put(_proposal(sid, reroute_id, claim, version, chosen, plan, session.now)):
@@ -76,6 +86,7 @@ class _Session:
             return {row["SK"].split("#", 1)[1]: row for row in rows(entity_type)}
 
         self.now = now
+        self.ai_enabled = any(row["ai_enabled"] for row in rows("SESSION"))
         self.hubs, self.shelters = by_id("HUB"), by_id("SHELTER")
         self.needs = {row["shelter_id"]: row for row in rows("SHELTER_NEED") if row["sku"] == sku}
         self.claims = [

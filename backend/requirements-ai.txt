@@ -1,0 +1,5 @@
+# ReconcilerFn only. It brings its own boto3, because Strands needs a recent one.
+-r requirements.txt
+strands-agents>=1,<2
+pydantic>=2,<3
+boto3

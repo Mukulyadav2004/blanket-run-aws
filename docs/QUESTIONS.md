@@ -11,3 +11,7 @@
 - **T15, who may answer:** any caller can accept or decline a proposal, and pick up or deliver any claim, because the demo has no login. Should these actions require `X-Actor` to match the claim's volunteer?
 - **T15, need raised again:** if shelter A asks for blankets again while a proposal is open, the proposal stays valid and the volunteer may still accept it, which leaves A open again.
 - **T15, claim already done:** if the claim was delivered, expired or moved before the answer, the proposal becomes SUPERSEDED and the caller gets 409 PROPOSAL_CLOSED.
+- **T16, Bedrock mode:** the CDK context defaults to `bedrockMode=free` (Nova Lite in us-east-1) and `aiAvailable=true`. If Bedrock does not answer, every proposal falls back to the template.
+- **T16, stricter guards:** beyond the task, the model's text is also rejected if it names any shelter other than the chosen one (even by its first word, and including the shelter the volunteer is leaving), or contains a number that is not the quantity, the open need or the detour. This may cause more fallbacks than expected.
+- **T16, time limit:** the 10 seconds cover all claims of one reconcile run together, not each claim. Later claims use the template once the time is spent.
+- **T16, kill switch unreadable:** if the SSM parameter cannot be read, AI counts as off.

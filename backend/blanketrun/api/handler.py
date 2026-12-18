@@ -10,7 +10,7 @@ from blanketrun.api.board import build_board
 from blanketrun.api.errors import ApiError, install_error_handlers, json_response
 from blanketrun.api.requests import id_field, int_field, json_body, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
-from blanketrun.common.store import get_table, load_session, write_items
+from blanketrun.common.store import get_table, load_session, set_ai_enabled, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, pickup
@@ -124,6 +124,18 @@ def accept_reroute(sid: str, reroute_id: str):
 def decline_reroute(sid: str, reroute_id: str):
     session_meta(sid)
     return json_response(200, decline(sid, reroute_id))
+
+
+@app.put("/sessions/<sid>/demo/ai")
+@tracer.capture_method
+def toggle_ai(sid: str):
+    """Switch AI wording for this session only. The operator's kill switch overrides it."""
+    enabled = json_body(app).get("enabled")
+    if not isinstance(enabled, bool):
+        raise ApiError(400, "INVALID_BODY", "enabled must be true or false.")
+    session_meta(sid)
+    set_ai_enabled(sid, enabled)
+    return json_response(200, {"ai_enabled": enabled})
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)

@@ -13,6 +13,7 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 | `make storm-http`, 45 claims + 5 replays on 10 blankets | 10 committed, 35 out of stock, 5 of 5 replays OK, invariants PASS |
 | "Need met" at shelter A while 15 blankets are on the way | `surplus_qty` 15; the same version again gives 409 `STALE_VERSION`; invariants PASS |
 | H3: a 60 s lease on an abandoned claim, next to a storm | Claim `EXPIRED` and stock back at the deadline; a claim picked up in time kept its stock; late pickup gives 409 `LEASE_EXPIRED`; one lease per claim; invariants PASS |
+| H4: "need met" at shelter A, then accept the reroute | Proposal for Maya's 15 blankets within seconds, worded by the template; accept moves them to Swargate; invariants PASS. The AI wording itself has never run against Bedrock |
 
 ## What the local storm does not prove
 

@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 git diff --check HEAD
 .venv/bin/ruff check .
 
-# Synth needs a packaged Lambda; its contents do not matter here.
-[ -d build/core ] || make build-lambda
+# Synth needs the packaged Lambdas; their contents do not matter here.
+[ -d build/core ] && [ -d build/ai ] || make -j2 build-lambda
 export PATH="$PWD/.venv/bin:$PATH"
 
 # Independent checks run side by side. Each one is waited for, so no failure is lost.

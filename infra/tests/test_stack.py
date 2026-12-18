@@ -12,7 +12,7 @@ def template(tmp_path_factory):
     # A stand-in asset, so the tests do not need `make build-lambda` first.
     code = tmp_path_factory.mktemp("core")
     (code / "placeholder.py").write_text("")
-    stack = BlanketRunStack(cdk.App(), "BlanketRunStack", code_path=str(code))
+    stack = BlanketRunStack(cdk.App(), "BlanketRunStack", code_path=str(code), ai_code_path=str(code))
     return Template.from_stack(stack)
 
 
@@ -67,6 +67,7 @@ def test_http_api_routes_and_throttling(template):
         "PUT /sessions/{sid}/shelters/{id}/needs/{sku}",
         "POST /sessions/{sid}/reroutes/{id}/accept",
         "POST /sessions/{sid}/reroutes/{id}/decline",
+        "PUT /sessions/{sid}/demo/ai",
         "POST /sessions/{sid}/demo/storm",
         "POST /sessions/{sid}/demo/storm-hub",
     }
@@ -128,3 +129,53 @@ def test_api_and_router_can_start_the_reconciler(template):
         if "RECONCILER_FUNCTION" in fn["Properties"]["Environment"]["Variables"]
     }
     assert starters == {"ApiFn", "StreamRouterFn"}
+
+
+MODEL = "amazon.nova-lite-v1:0"
+
+
+@pytest.mark.parametrize(
+    ("mode", "region", "model_id", "resources"),
+    [
+        ("free", "us-east-1", MODEL, [f"arn:aws:bedrock:us-east-1::foundation-model/{MODEL}"]),
+        (
+            "apac",
+            "ap-south-1",
+            f"apac.{MODEL}",
+            [
+                f"arn:aws:bedrock:ap-south-1:123456789012:inference-profile/apac.{MODEL}",
+                f"arn:aws:bedrock:*::foundation-model/{MODEL}",
+            ],
+        ),
+    ],
+)
+def test_only_the_reconciler_may_call_only_the_chosen_model(tmp_path, mode, region, model_id, resources):
+    (tmp_path / "placeholder.py").write_text("")
+    app = cdk.App(context={"bedrockMode": mode})
+    env = cdk.Environment(account="123456789012", region="ap-south-1")
+    stack = BlanketRunStack(app, "Stack", code_path=str(tmp_path), ai_code_path=str(tmp_path), env=env)
+    template = Template.from_stack(stack)
+
+    [(policy, statement)] = [
+        (name, statement)
+        for name, policy in template.find_resources("AWS::IAM::Policy").items()
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+        if "bedrock" in json.dumps(statement["Action"])
+    ]
+    assert policy.startswith("ReconcilerFn")
+    assert statement["Action"] == "bedrock:InvokeModel"
+    allowed = statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]
+    assert allowed == resources
+    template.has_resource_properties(
+        "AWS::Lambda::Function",
+        {
+            "Handler": "blanketrun.reroute.handler.handler",
+            "Environment": {
+                "Variables": Match.object_like({"BEDROCK_REGION": region, "BEDROCK_MODEL_ID": model_id})
+            },
+        },
+    )
+
+
+def test_ai_kill_switch(template):
+    template.has_resource_properties("AWS::SSM::Parameter", {"Name": "/blanketrun/ai_enabled", "Value": "true"})

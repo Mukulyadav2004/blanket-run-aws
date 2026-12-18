@@ -4,11 +4,13 @@ from pathlib import Path
 from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_lambda_destinations as destinations
 from aws_cdk import aws_lambda_event_sources as event_sources
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_sqs as sqs
+from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
@@ -16,9 +18,11 @@ from constructs import Construct
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE_BUILD = ROOT / "build" / "core"
+AI_BUILD = ROOT / "build" / "ai"
 sys.path.insert(0, str(ROOT / "backend"))
 
 from blanketrun.common.topology import (  # noqa: E402
+    AI_PARAMETER,
     CORS_EXPOSE_HEADERS,
     CORS_HEADERS,
     CORS_ORIGINS,
@@ -38,7 +42,15 @@ from blanketrun.common.topology import (  # noqa: E402
 
 
 class BlanketRunStack(Stack):
-    def __init__(self, scope: Construct, id: str, *, code_path: str = str(CORE_BUILD), **kwargs) -> None:
+    def __init__(
+        self,
+        scope: Construct,
+        id: str,
+        *,
+        code_path: str = str(CORE_BUILD),
+        ai_code_path: str = str(AI_BUILD),
+        **kwargs,
+    ) -> None:
         super().__init__(scope, id, **kwargs)
 
         table = self._table(MAIN_TABLE)
@@ -51,6 +63,7 @@ class BlanketRunStack(Stack):
             "LOG_LEVEL": "INFO",
         }
         self._code = lambda_.Code.from_asset(code_path)
+        self._ai_code = lambda_.Code.from_asset(ai_code_path)
         http_functions = {
             "ApiFn": self._function("ApiFn", HTTP_FUNCTIONS["ApiFn"], memory_mb=512, timeout_s=15),
             # 1769 MB is one full vCPU, for the storm's threads. API Gateway gives up after 30 s.
@@ -111,13 +124,45 @@ class BlanketRunStack(Stack):
         reconciler_fn.grant_invoke(function)
 
     def _reconciler(self, table: dynamodb.Table) -> lambda_.Function:
-        reconciler_fn = self._function("ReconcilerFn", RECONCILER_HANDLER, memory_mb=1024, timeout_s=30)
+        reconciler_fn = self._function(
+            "ReconcilerFn", RECONCILER_HANDLER, memory_mb=1024, timeout_s=30, code=self._ai_code
+        )
+        self._allow_ai(reconciler_fn)
         table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:PutItem")
         dead_letters = sqs.Queue(self, "ReconcilerDlq", retention_period=Duration.days(14), enforce_ssl=True)
         reconciler_fn.configure_async_invoke(
             retry_attempts=2, on_failure=destinations.SqsDestination(dead_letters)
         )
         return reconciler_fn
+
+    def _allow_ai(self, reconciler_fn: lambda_.Function) -> None:
+        """Let the reconciler call one Nova model. The context value bedrockMode picks where it runs."""
+        model = "amazon.nova-lite-v1:0"
+        mode = self.node.try_get_context("bedrockMode") or "free"
+        if mode == "free":  # free-plan accounts cannot use cross-Region inference
+            region, model_id = "us-east-1", model
+            resources = [f"arn:aws:bedrock:us-east-1::foundation-model/{model}"]
+        elif mode == "apac":
+            region, model_id = self.region, f"apac.{model}"
+            resources = [
+                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/{model_id}",
+                f"arn:aws:bedrock:*::foundation-model/{model}",
+            ]
+        else:
+            raise ValueError(f"bedrockMode must be free or apac, not {mode}")
+        reconciler_fn.add_to_role_policy(iam.PolicyStatement(actions=["bedrock:InvokeModel"], resources=resources))
+
+        kill_switch = ssm.StringParameter(self, "AiEnabled", parameter_name=AI_PARAMETER, string_value="true")
+        reconciler_fn.add_to_role_policy(
+            iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[kill_switch.parameter_arn])
+        )
+        for name, value in {
+            "AI_AVAILABLE": self.node.try_get_context("aiAvailable") or "true",
+            "AI_PARAMETER": AI_PARAMETER,
+            "BEDROCK_REGION": region,
+            "BEDROCK_MODEL_ID": model_id,
+        }.items():
+            reconciler_fn.add_environment(name, value)
 
     def _stream_router(
         self, table: dynamodb.Table, lease_workflow: sfn.StateMachine, reconciler_fn: lambda_.Function
@@ -195,14 +240,16 @@ class BlanketRunStack(Stack):
             tracing_enabled=True,
         )
 
-    def _function(self, name: str, handler: str, *, memory_mb: int, timeout_s: int) -> lambda_.Function:
+    def _function(
+        self, name: str, handler: str, *, memory_mb: int, timeout_s: int, code: lambda_.Code | None = None
+    ) -> lambda_.Function:
         return lambda_.Function(
             self,
             name,
             runtime=lambda_.Runtime.PYTHON_3_12,
             architecture=lambda_.Architecture.ARM_64,
             handler=handler,
-            code=self._code,
+            code=code or self._code,
             memory_size=memory_mb,
             timeout=Duration.seconds(timeout_s),
             tracing=lambda_.Tracing.ACTIVE,

@@ -54,6 +54,15 @@ def load_meta(sid: str) -> dict | None:
     return get_table().get_item(Key=key, ConsistentRead=True).get("Item")
 
 
+def set_ai_enabled(sid: str, enabled: bool) -> None:
+    get_table().update_item(
+        Key={"PK": session_pk(sid), "SK": "META"},
+        UpdateExpression="SET ai_enabled = :enabled",
+        ConditionExpression="attribute_exists(PK)",
+        ExpressionAttributeValues={":enabled": enabled},
+    )
+
+
 def load_session(table, sid: str) -> list[dict]:
     """Return every item of a session, strongly consistent."""
     query = {"KeyConditionExpression": Key("PK").eq(session_pk(sid)), "ConsistentRead": True}

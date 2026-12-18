@@ -186,3 +186,10 @@ def test_update_need_route(session):
         status, error = call("PUT", path, bad)
         assert (status, error["code"]) == (400, "INVALID_BODY")
     assert call("PUT", "/sessions/nope0000/shelters/a/needs/BLANKET_WOOL", '{"requested_qty":1}')[0] == 404
+
+
+def test_ai_toggle_is_per_session(session):
+    assert call("PUT", "/sessions/abcd1234/demo/ai", '{"enabled":false}') == (200, {"ai_enabled": False})
+    assert call("GET", "/sessions/abcd1234/board")[1]["ai_enabled"] is False
+    assert call("PUT", "/sessions/abcd1234/demo/ai", '{"enabled":"no"}')[0] == 400
+    assert call("PUT", "/sessions/nope0000/demo/ai", '{"enabled":true}')[0] == 404

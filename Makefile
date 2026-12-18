@@ -1,24 +1,36 @@
 VENV   := $(CURDIR)/.venv
 PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
-BUILD  := build/core
 
-.PHONY: setup build-lambda test test-backend test-infra deploy local storm-http invariants verify
+.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local storm-http invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
 	$(PYTHON) -m pip install -r backend/requirements-dev.txt
 
+PACKAGE_INSTALL = $(PYTHON) -m pip install --quiet --disable-pip-version-check \
+	--platform manylinux2014_aarch64 --implementation cp --python-version 3.12 --only-binary=:all:
+
+define copy_code
+	cp -R backend/blanketrun $(1)/blanketrun
+	rm -rf $(1)/blanketrun/local
+	find $(1) -name __pycache__ -type d -prune -exec rm -rf {} +
+endef
+
+build-lambda: build-core build-ai
+
 # aws-xray-sdk pulls in botocore; drop it and its helpers so the runtime's matched boto3/botocore pair is used.
-build-lambda:
-	rm -rf $(BUILD)
-	$(PYTHON) -m pip install --quiet --disable-pip-version-check \
-		--platform manylinux2014_aarch64 --implementation cp --python-version 3.12 \
-		--only-binary=:all: --target $(BUILD) -r backend/requirements.txt
-	rm -rf $(BUILD)/botocore* $(BUILD)/urllib3* $(BUILD)/dateutil $(BUILD)/python_dateutil* $(BUILD)/six*
-	cp -R backend/blanketrun $(BUILD)/blanketrun
-	rm -rf $(BUILD)/blanketrun/local
-	find $(BUILD) -name __pycache__ -type d -prune -exec rm -rf {} +
+build-core:
+	rm -rf build/core
+	$(PACKAGE_INSTALL) --target build/core -r backend/requirements.txt
+	rm -rf $(addprefix build/core/,botocore* urllib3* dateutil python_dateutil* six*)
+	$(call copy_code,build/core)
+
+# ReconcilerFn only: Strands and its own boto3.
+build-ai:
+	rm -rf build/ai
+	$(PACKAGE_INSTALL) --target build/ai -r backend/requirements-ai.txt
+	$(call copy_code,build/ai)
 
 test: test-backend test-infra
 

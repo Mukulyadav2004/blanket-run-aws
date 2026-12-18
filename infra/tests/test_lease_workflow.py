@@ -15,7 +15,8 @@ LEASE, DUE = "2026-12-18T06:01:00Z", "2026-12-18T06:03:00Z"
 def state_machine(tmp_path_factory):
     code = tmp_path_factory.mktemp("core")
     (code / "placeholder.py").write_text("")
-    template = Template.from_stack(BlanketRunStack(cdk.App(), "BlanketRunStack", code_path=str(code)))
+    stack = BlanketRunStack(cdk.App(), "BlanketRunStack", code_path=str(code), ai_code_path=str(code))
+    template = Template.from_stack(stack)
     [machine] = template.find_resources("AWS::StepFunctions::StateMachine").values()
     return machine["Properties"]
 

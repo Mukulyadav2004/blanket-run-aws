@@ -40,6 +40,8 @@ STREAM_ENTITY_TYPES = ["HUB_STOCK", "SHELTER_NEED", "CLAIM", "REROUTE"]
 STREAM_BATCH_SIZE = 100
 STREAM_RETRIES = 3
 
+AI_PARAMETER = "/blanketrun/ai_enabled"  # the operator's kill switch for AI wording
+
 DEFAULT_THROTTLE = (20, 40)
 EXPENSIVE_THROTTLE = (1, 2)
 
@@ -52,6 +54,7 @@ ROUTES = [
     Route("PUT", "/sessions/{sid}/shelters/{id}/needs/{sku}", "ApiFn"),
     Route("POST", "/sessions/{sid}/reroutes/{id}/accept", "ApiFn"),
     Route("POST", "/sessions/{sid}/reroutes/{id}/decline", "ApiFn"),
+    Route("PUT", "/sessions/{sid}/demo/ai", "ApiFn"),
     Route("POST", "/sessions/{sid}/demo/storm", "StormFn", EXPENSIVE_THROTTLE),
     Route("POST", "/sessions/{sid}/demo/storm-hub", "StormFn", EXPENSIVE_THROTTLE),
 ]

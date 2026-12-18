@@ -1,0 +1,141 @@
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
+from blanketrun.ledger.needs import set_need
+from blanketrun.reroute import reconciler, wording
+from blanketrun.reroute.scorer import Option
+from blanketrun.reroute.wording import Wording, plan_reroute
+
+SWARGATE = Option("b", "Swargate Bus Stand Shelter", 25, 1.12, "CRITICAL", False, 14.2)
+HADAPSAR = Option("c", "Hadapsar Community Hall", 20, 7.0, "NORMAL", False, 1.9)
+NAMES = {SWARGATE.name, HADAPSAR.name, "Shivajinagar Night Shelter", "Yerawada Shelter"}
+FALLBACK = "DETERMINISTIC_FALLBACK"
+
+
+def answer(choice=0, message="Swargate ko 15 blankets chahiye, sirf 1.1 km extra!", rationale="Critical and close by."):
+    return Wording(choice=choice, rationale=rationale, volunteer_message=message, language="hinglish")
+
+
+@pytest.fixture
+def model(monkeypatch):
+    """A fake agent. Set model.reply to a Wording, an exception or a function; model.prompts are the calls."""
+    fake = SimpleNamespace(reply=answer(), prompts=[], kill_switch="true")
+
+    def agent(prompt, structured_output_model):
+        assert structured_output_model is Wording
+        fake.prompts.append(prompt)
+        reply = fake.reply() if callable(fake.reply) else fake.reply
+        if isinstance(reply, Exception):
+            raise reply
+        return SimpleNamespace(structured_output=reply)
+
+    monkeypatch.setenv("AI_AVAILABLE", "true")
+    monkeypatch.setenv("AI_PARAMETER", "/blanketrun/ai_enabled")
+    monkeypatch.setattr(wording, "_build_agent", lambda: agent)
+    monkeypatch.setattr(wording.parameters, "get_parameter", lambda *_, **__: fake.kill_switch)
+    return fake
+
+
+def plan(session_flag=True, seconds=10, options=(SWARGATE, HADAPSAR)):
+    return plan_reroute(
+        list(options), sku="BLANKET_WOOL", qty=15, shelter_names=NAMES, session_flag=session_flag, seconds=seconds
+    )
+
+
+def test_a_valid_answer_is_used(model):
+    result = plan()
+    assert (result.choice, result.source) == (0, "BEDROCK_NOVA")
+    assert result.volunteer_message == model.reply.volunteer_message
+    assert '"shelter_id"' not in model.prompts[0]
+
+
+def test_the_model_may_prefer_another_option(model):
+    model.reply = answer(choice=1, message="Hadapsar ko blankets chahiye, wahan le jaoge?")
+    assert (plan().choice, plan().source) == (1, "BEDROCK_NOVA")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        answer(choice=2),
+        answer(message="Yerawada Shelter ko blankets chahiye!"),
+        answer(message="Swargate chalo, ya phir hadapsar chale jao."),
+        answer(rationale="Closer than Yerawada, and critical."),
+        answer(message="Swargate ko 40 blankets chahiye, jaldi!"),
+        None,
+        RuntimeError("AccessDeniedException"),
+    ],
+    ids=["out of range", "foreign shelter", "another option", "in the rationale", "wrong number", "nothing", "error"],
+)
+def test_a_bad_answer_falls_back_to_the_template(model, reply):
+    model.reply = reply
+    result = plan()
+    assert len(model.prompts) == 1
+    assert (result.choice, result.source) == (0, FALLBACK)
+    assert SWARGATE.name in result.volunteer_message
+
+
+def test_a_choice_the_schema_forbids_never_becomes_an_answer():
+    with pytest.raises(ValidationError):
+        answer(choice=3)
+
+
+def test_a_slow_model_is_given_up_on(model):
+    release = threading.Event()
+    model.reply = lambda: release.wait(10) and answer()
+    assert plan(seconds=0.05).source == FALLBACK
+    model.reply = answer()
+    assert plan().source == "BEDROCK_NOVA"  # the hanging call does not block the next one
+    release.set()
+
+
+def test_the_model_is_never_called_when_ai_is_off(model, monkeypatch):
+    assert plan(session_flag=False).source == FALLBACK
+    assert plan(seconds=0).source == FALLBACK
+    model.kill_switch = "false"
+    assert plan().source == FALLBACK
+
+    def unreadable(*_, **__):
+        raise RuntimeError("no access")
+
+    monkeypatch.setattr(wording.parameters, "get_parameter", unreadable)
+    assert plan().source == FALLBACK
+    monkeypatch.setenv("AI_AVAILABLE", "false")
+    assert plan().source == FALLBACK
+    assert model.prompts == []
+
+
+def test_the_real_agent_can_be_built(monkeypatch):
+    """Catches a Strands upgrade that changes its arguments. It makes no call."""
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
+    monkeypatch.setenv("BEDROCK_REGION", "us-east-1")
+    agent = wording._build_agent()
+    assert agent.model.get_config()["model_id"] == "amazon.nova-lite-v1:0"
+
+
+def test_the_proposal_takes_ids_and_quantities_from_code(session, model):
+    model.reply = answer(message="Swargate ko 15 blankets chahiye, wahan le jaoge?")
+    set_need("abcd1234", "a", "BLANKET_WOOL", 0)
+    [reroute_id] = reconciler.reconcile("abcd1234", "a", "BLANKET_WOOL")
+    proposal = session()[f"REROUTE#{reroute_id}"]
+    assert (proposal["to_shelter"], proposal["qty"]) == ("b", 15)
+    assert proposal["decision_source"] == "BEDROCK_NOVA"
+    assert proposal["volunteer_message"] == model.reply.volunteer_message
+
+
+def test_other_functions_do_not_need_the_ai_packages():
+    """Only ReconcilerFn is packaged with them."""
+    script = (
+        "import sys; sys.modules.update(pydantic=None, strands=None)\n"
+        "import blanketrun.api.handler, blanketrun.storm.handler, blanketrun.lease.handler, blanketrun.stream.handler"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
