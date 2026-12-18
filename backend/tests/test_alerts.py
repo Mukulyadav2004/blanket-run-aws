@@ -85,6 +85,23 @@ def test_an_email_that_cannot_be_sent_does_not_undo_the_work(session, monkeypatc
     assert item["status"] == "OVERDUE"
 
 
+@pytest.mark.parametrize("lookup", ["blanketrun.lease.handler.get_claim", "blanketrun.common.alerts._shelter"])
+@pytest.mark.parametrize("action", ["delivery_deadline", "failsafe"])
+def test_a_lookup_that_fails_never_fails_the_transition(session, emails, monkeypatch, lookup, action):
+    def throttled(*_):
+        raise RuntimeError("throttled")
+
+    counted = []
+    claim_id = claim()
+    pickup(SID, claim_id, 120)
+    monkeypatch.setattr(lookup, throttled)
+    monkeypatch.setattr(alerts, "count", counted.append)
+    result = lease(action, claim_id, error={"Error": "Boom"})
+    assert result["status"] == ("OVERDUE" if action == "delivery_deadline" else "PICKED_UP")
+    assert session()[f"CLAIM#{claim_id}"]["status"] == result["status"]
+    assert (emails, counted) == ([], ["AlertFailed"])
+
+
 def test_subjects_are_short_ascii():
     assert alerts._plain("Late: 5 kids’ jackets") == "Late: 5 kids' jackets"
     assert len(alerts._plain("é" * 200)) == 100

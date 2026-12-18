@@ -42,7 +42,11 @@ def handler(event, context):
 
 
 def _alert(send, sid: str, claim_id: str) -> None:
+    """Never raises. The transition is committed, and a retry would find nothing left to change or to report."""
     try:
         send(sid, get_claim(sid, claim_id))
     except ClaimNotFound:
         pass  # removed by a reset, so nobody is waiting for it
+    except Exception:
+        logger.exception("Could not prepare the alert")
+        alerts.count("AlertFailed")

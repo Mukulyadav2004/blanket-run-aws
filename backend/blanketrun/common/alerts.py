@@ -49,13 +49,14 @@ def _send(sid: str, claim: dict, subject: str, text: str) -> None:
         return
     try:
         ports.alert(_plain(subject), f"{text}\n\nBoard: {sid}\n")
-        _count("AlertSent")
+        count("AlertSent")
     except Exception:
         logger.exception("Could not send the alert", extra={"sid": sid, "subject": subject})
-        _count("AlertFailed")
+        count("AlertFailed")
 
 
-def _count(name: str) -> None:
+def count(name: str) -> None:
+    """Count AlertSent or AlertFailed."""
     with single_metric(name=name, unit=MetricUnit.Count, value=1, namespace="BlanketRun"):
         pass
 
