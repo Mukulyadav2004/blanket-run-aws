@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { ApiError, api, plainMessage } from './api'
+import { ApiError, api, plainMessage, runsOnAws } from './api'
 
 const claim = { hub_id: 'alpha', shelter_id: 'b', sku: 'BLANKET_WOOL', qty: 5 }
 
@@ -48,4 +48,10 @@ test.each([
   const message = plainMessage(await api.board('s', 'judge').catch((e) => e))
   expect(message).toMatch(/try again/)
   expect(message).not.toMatch(/Traceback|KeyError|fetch/)
+})
+
+test('only an API on AWS counts as running on AWS', () => {
+  expect(runsOnAws('https://abc123.execute-api.ap-south-1.amazonaws.com')).toBe(true)
+  expect(runsOnAws('http://localhost:8787')).toBe(false)
+  expect(runsOnAws('https://amazonaws.com.example.org')).toBe(false)
 })

@@ -28,7 +28,7 @@ export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecl
         <span className="mr-1 font-semibold">
           {reroute.detour_km > 0 ? `About ${reroute.detour_km.toFixed(1)} km extra` : 'No extra distance'}
         </span>
-        <Tag>{reroute.decision_source === 'BEDROCK_NOVA' ? 'AI-worded (Nova)' : 'Deterministic fallback'}</Tag>
+        <Tag>{reroute.decision_source === 'BEDROCK_NOVA' ? 'Written by Nova AI' : 'Standard message'}</Tag>
         {reroute.stale && <StaleTag />}
         {claim.simulated && <SimulatedTag />}
       </div>

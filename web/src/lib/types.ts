@@ -112,10 +112,19 @@ export interface Tally {
   delivered: Figure
   oversells_refused: Figure
   returned: Figure
-  reroutes_accepted: Figure
+  /** Items whose volunteer agreed to take them somewhere else. */
+  redirected: Figure
+}
+
+export interface Weather {
+  city: string
+  temp_c: number
+  code_frost: boolean
+  simulated: boolean
 }
 
 export interface Board {
+  weather: Weather
   sid: string
   server_time: string
   ai_enabled: boolean

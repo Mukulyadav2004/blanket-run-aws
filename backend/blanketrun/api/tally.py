@@ -8,8 +8,8 @@ def build_tally(meta: dict, items: list[dict]) -> dict:
     claims = {item["SK"]: item for item in items if item["entity_type"] == "CLAIM"}
     delivered = [claim for claim in claims.values() if claim["status"] == "DELIVERED"]
     returned = [i for i in items if i["entity_type"] == "AUDIT" and i["action"] == "LEASE_EXPIRED"]
-    accepted = [
-        {"qty": 1, "simulated": claims.get(f"CLAIM#{item['claim_id']}", {}).get("simulated", False)}
+    redirected = [
+        {"qty": item["qty"], "simulated": claims.get(f"CLAIM#{item['claim_id']}", {}).get("simulated", False)}
         for item in items
         if item["entity_type"] == "REROUTE" and item["status"] == "ACCEPTED"
     ]
@@ -18,7 +18,7 @@ def build_tally(meta: dict, items: list[dict]) -> dict:
         "delivered": _figure(delivered),
         "oversells_refused": {"total": real + simulated, "simulated": simulated},
         "returned": _figure(returned),
-        "reroutes_accepted": _figure(accepted),
+        "redirected": _figure(redirected),
     }
 
 

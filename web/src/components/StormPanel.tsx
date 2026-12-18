@@ -1,8 +1,8 @@
-import { api } from '../lib/api'
+import { API_URL, api, runsOnAws } from '../lib/api'
 import { useSession } from '../lib/session'
 import type { StormReport } from '../lib/types'
 import { useAction } from '../lib/useAction'
-import { Button, Empty, Notice, Panel, SimulatedTag } from './ui'
+import { Button, Empty, Notice, Panel, PoweredBy, SimulatedTag } from './ui'
 
 const STORM_CHECKS = 6
 
@@ -13,8 +13,7 @@ export function StormPanel() {
   return (
     <Panel title="Everyone at once" aside={<SimulatedTag />}>
       <p className="mb-4 text-mist">
-        45 volunteers reach for the last 10 blankets in the same moment. Five of them tap twice. Nobody should get a
-        blanket that isn’t there.
+        Stress test: 45 claims hit 10 blankets at once. Five are sent twice. Nobody gets a blanket that isn’t there.
       </p>
       <Button
         className="w-full sm:w-auto"
@@ -32,6 +31,7 @@ export function StormPanel() {
         {outcome?.problem && <Notice problem>{outcome.text}</Notice>}
         {report ? <Report report={report} /> : !outcome && <Empty>The result and its six checks show up here.</Empty>}
       </div>
+      <PoweredBy>Guarded by DynamoDB transactions</PoweredBy>
     </Panel>
   )
 }
@@ -60,9 +60,11 @@ function Report({ report }: { report: StormReport }) {
           </Check>
         )}
       </ul>
-      <p className="mt-3 text-mist">
-        Half had their answer within {report.p50_ms} ms, 95 in 100 within {report.p95_ms} ms.
-      </p>
+      {runsOnAws(API_URL) && (
+        <p className="mt-3 text-mist">
+          Half had their answer within {report.p50_ms} ms, 95 in 100 within {report.p95_ms} ms.
+        </p>
+      )}
     </>
   )
 }

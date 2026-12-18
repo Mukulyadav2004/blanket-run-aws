@@ -65,6 +65,11 @@ export function Notice({ children, problem = false }: { children: ReactNode; pro
   )
 }
 
+/** Names the AWS service that does the work of a card. */
+export function PoweredBy({ children }: { children: ReactNode }) {
+  return <p className="mt-3 text-sm text-mist">{children}</p>
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="text-mist">{children}</p>
 }

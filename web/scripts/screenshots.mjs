@@ -22,8 +22,8 @@ async function open(browser, viewport, actor) {
 
 async function shoot(page, name, whole = true) {
   const viewport = page.viewportSize()
-  await page.evaluate(() => window.scrollTo(0, 0))
   if (whole) {
+    await page.evaluate(() => window.scrollTo(0, 0))
     // A taller window instead of fullPage, so the tab bar stays at the bottom.
     const height = await page.evaluate(() => document.documentElement.scrollHeight)
     await page.setViewportSize({ ...viewport, height: Math.max(height, viewport.height) })
@@ -56,19 +56,22 @@ async function views(browser, size) {
 }
 
 /** One tap on a fresh session, and nothing else. */
-async function story(browser, size, stormIsOver) {
+async function story(browser, size) {
   const page = await open(browser, size, 'vol:maya')
   const bar = page.getByRole('region', { name: 'The story' })
   await page.getByRole('button', { name: 'Play the whole story' }).click()
   await bar.getByText('Rohit claims').waitFor({ timeout: 40_000 })
-  stormIsOver()
   await shoot(page, 'story-step-2', false)
   await bar.getByText('gets one question').waitFor({ timeout: 150_000 })
   await shoot(page, 'story-step-4', false)
-  await bar.getByText('says yes').waitFor({ timeout: 30_000 })
-  await bar.getByRole('button', { name: 'Play again' }).waitFor()
-  await bar.getByRole('button', { name: 'See what happened' }).click()
-  await page.getByText('Maya said yes').waitFor()
+  await bar.getByText('reaches Swargate').waitFor({ timeout: 40_000 })
+  await page.getByRole('heading', { name: 'Delivering to Swargate' }).waitFor()
+  await shoot(page, 'story-step-5', false)
+  await bar.getByRole('button', { name: 'Play again' }).waitFor({ timeout: 30_000 })
+  const tally = await page.getByRole('region', { name: 'Tonight so far' }).locator('dl > div').allInnerTexts()
+  for (const [index, wanted] of [[0, '15'], [1, '35'], [2, '15'], [3, '15']]) {
+    if (tally[index].split('\n').find((line) => /^\d+$/.test(line)) !== wanted) problems.push(`${size.width}: tally ${tally}`)
+  }
   await shoot(page, 'story-end')
   await page.close()
 }
@@ -76,13 +79,7 @@ async function story(browser, size, stormIsOver) {
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch()
 const note = (reason) => problems.push(String(reason))
-for (const size of SIZES) await views(browser, size).catch(note)
-// The stories overlap to save time, but their storms do not, because the page shows how fast a storm was.
-const stories = []
-for (const size of SIZES) {
-  await new Promise((stormIsOver) => stories.push(story(browser, size, stormIsOver).catch(note).finally(stormIsOver)))
-}
-await Promise.all(stories)
+await Promise.all(SIZES.flatMap((size) => [views(browser, size).catch(note), story(browser, size).catch(note)]))
 await browser.close()
 console.log(problems.length ? problems.join('\n') : `All good. Screenshots are in ${OUT}`)
 process.exitCode = problems.length ? 1 : 0

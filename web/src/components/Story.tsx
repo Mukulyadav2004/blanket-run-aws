@@ -6,7 +6,7 @@ import { countdown, useClock } from '../lib/time'
 import { Button } from './ui'
 
 type Phase = 'idle' | 'playing' | 'done' | 'failed'
-const CHAPTERS = ['Everyone at once', 'A pickup nobody makes', 'A van gets there first', 'Maya’s answer']
+const CHAPTERS = ['Everyone at once', 'A pickup nobody makes', 'A van gets there first', 'Maya’s answer', 'Delivered']
 
 /** A bar under the header that plays the demo on this board. While it plays, it stays in sight as you scroll. */
 export function Story() {
@@ -36,7 +36,7 @@ export function Story() {
         show: (actor) => {
           check()
           setActor(actor)
-          window.scrollTo({ top: 0 })
+          window.scrollTo({ top: restingPlace() })
         },
         say: (next) => {
           check()
@@ -106,14 +106,8 @@ export function Story() {
           ) : (
             <>
               <Button onClick={play}>{phase === 'failed' ? 'Try again' : 'Play again'}</Button>
-              <Button
-                look="quiet"
-                onClick={() => {
-                  close()
-                  setActor('judge')
-                }}
-              >
-                {phase === 'failed' ? 'Close' : 'See what happened'}
+              <Button look="quiet" onClick={close}>
+                Close
               </Button>
             </>
           )}
@@ -121,6 +115,12 @@ export function Story() {
       </div>
     </section>
   )
+}
+
+/** On a phone, scroll past the header, so the caption and the card it talks about fit on one screen. */
+function restingPlace(): number {
+  const banner = document.getElementById('weather')
+  return banner && window.innerWidth < 640 ? banner.offsetTop + banner.offsetHeight : 0
 }
 
 function Left({ until }: { until: number }) {

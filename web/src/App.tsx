@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { FrostBanner } from './components/FrostBanner'
 import { Header, Tabs, knownActor } from './components/Header'
 import { Story } from './components/Story'
 import { Button } from './components/ui'
@@ -46,6 +47,7 @@ function Page() {
   return (
     <div className="min-h-dvh pb-24 md:pb-10">
       <Header />
+      <FrostBanner />
       <Story />
       <main className="mx-auto max-w-6xl px-4 py-4 sm:py-6">
         <ErrorBoundary key={actor} what="This view">

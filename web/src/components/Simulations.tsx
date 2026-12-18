@@ -6,7 +6,7 @@ import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
 import { useAction } from '../lib/useAction'
 import { amount, hubName, shelterName, volunteerName } from '../lib/words'
-import { Button, Notice, Panel, SimulatedTag } from './ui'
+import { Button, Notice, Panel, PoweredBy, SimulatedTag } from './ui'
 
 /** The shelter the van drives to. In the scenario, Maya is on the way there. */
 const VAN_SHELTER = 'a'
@@ -52,6 +52,7 @@ export function AbandonedPickup() {
       >
         {waiting ? 'Waiting for Rohit' : next ? `Claim ${amount(next.qty, next.sku)} as Rohit` : 'Nothing left to claim'}
       </Button>
+      <PoweredBy>Timer: AWS Step Functions</PoweredBy>
     </Panel>
   )
 }
@@ -97,6 +98,7 @@ export function MunicipalVan() {
           Municipal van arrived at Shelter A
         </Button>
       )}
+      <PoweredBy>DynamoDB Streams → reconciler</PoweredBy>
     </Panel>
   )
 }
@@ -118,8 +120,9 @@ export function Settings() {
             Let AI word the messages
           </h3>
           <p className="text-mist">
-            Code always decides who goes where. With this off, or if the AI is slow or wrong, a fixed sentence is used.
+            Code always decides who goes where. With this off, or if the AI is slow or wrong, a standard message is used.
           </p>
+          <p className="text-sm text-mist">Amazon Bedrock (Nova)</p>
         </div>
         <button
           type="button"

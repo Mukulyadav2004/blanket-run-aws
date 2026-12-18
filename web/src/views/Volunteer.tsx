@@ -3,7 +3,7 @@ import { Map } from '../components/Map'
 import { RerouteCard } from '../components/RerouteCard'
 import { Button, Empty, Notice, SimulatedTag, StaleTag, Tag } from '../components/ui'
 import { ApiError, api, plainMessage } from '../lib/api'
-import { bestStock, IN_FLIGHT, isOpen, isStale, openNeeds, openReroute } from '../lib/board'
+import { bestStock, IN_FLIGHT, isOpen, isStale, openReroute, sheltersInNeed } from '../lib/board'
 import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
 import type { Board, Claim, Need, Shelter } from '../lib/types'
@@ -122,11 +122,11 @@ function ClaimCard({ claim, now, busy, run }: { claim: Claim; now: number; busy:
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <h3 className="text-xl font-semibold">
-            Take {what} to {where}
+            Delivering to {where}
           </h3>
           <p className="text-mist">
-            Picked up at {hub}
-            {claim.rerouted_from && `. Was going to ${shelterName(board, claim.rerouted_from)}`}
+            {what} from {hub}
+            {claim.rerouted_from && `, first meant for ${shelterName(board, claim.rerouted_from)}`}
           </p>
           {claim.simulated && <SimulatedTag />}
         </div>
@@ -174,33 +174,46 @@ function Finished({ board, claims }: { board: Board; claims: Claim[] }) {
 }
 
 function OpenNeeds({ board, now, busy, run }: { board: Board; now: number; busy: string | null; run: Run }) {
-  const needs = openNeeds(board)
+  const entries = sheltersInNeed(board)
   return (
     <section aria-labelledby="needs" className="grid gap-3">
       <h2 id="needs" className="mt-2 text-2xl font-semibold">
         Shelters that need help
       </h2>
-      {needs.length === 0 && (
+      {entries.length === 0 && (
         <div className="rounded-box bg-dusk p-4 sm:p-5">
           <Empty>Every shelter has what it asked for. New needs show up here by themselves.</Empty>
         </div>
       )}
-      {needs.map(({ shelter, need }) => (
-        <NeedCard key={need.shelter_id + need.sku} shelter={shelter} need={need} now={now} busy={busy} run={run} />
+      {entries.map(({ shelter, needs }) => (
+        <article key={shelter.shelter_id} className="rounded-box bg-dusk p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="text-xl font-semibold">{shelter.name}</h3>
+            <div className="flex gap-2">
+              {shelter.severity === 'CRITICAL' && <Tag lamp>Critical</Tag>}
+              {isStale(shelter, now) && <StaleTag />}
+            </div>
+          </div>
+          <ul>
+            {needs.map((need) => (
+              <NeedRow key={need.sku} shelter={shelter} need={need} busy={busy} run={run} />
+            ))}
+          </ul>
+        </article>
       ))}
     </section>
   )
 }
 
-interface NeedCardProps {
+interface NeedRowProps {
   shelter: Shelter
   need: Need
-  now: number
   busy: string | null
   run: Run
 }
 
-function NeedCard({ shelter, need, now, busy, run }: NeedCardProps) {
+/** One item a shelter needs, with one tap to take some of it there. */
+function NeedRow({ shelter, need, busy, run }: NeedRowProps) {
   const { sid, board, actor } = useSession()
   const [wanted, setWanted] = useState(5)
   const stock = bestStock(board, need.sku)
@@ -223,24 +236,15 @@ function NeedCard({ shelter, need, now, busy, run }: NeedCardProps) {
   }
 
   return (
-    <article className="rounded-box bg-dusk p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-xl font-semibold">{shelter.name}</h3>
-          <p>
-            Needs {amount(need.open_qty, need.sku)}
-            <span className="text-mist">
-              {stock ? `, ${stock.available_qty} left at ${hubName(board, stock.hub_id)}` : `. No ${items} left at the hub`}
-            </span>
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {shelter.severity === 'CRITICAL' && <Tag lamp>Critical</Tag>}
-          {isStale(shelter, now) && <StaleTag />}
-        </div>
-      </div>
+    <li className="mt-4 border-t border-rise pt-4 first:mt-1 first:border-0 first:pt-0">
+      <p>
+        Needs {amount(need.open_qty, need.sku)}
+        <span className="text-mist">
+          {stock ? `, ${stock.available_qty} left at ${hubName(board, stock.hub_id)}` : `. No ${items} left at the hub`}
+        </span>
+      </p>
       {stock && (
-        <div className="mt-4 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <div className="flex items-center rounded-[10px] border border-line" role="group" aria-label={`How many ${items}`}>
             <Step label="Fewer" disabled={qty <= 1} onClick={() => setWanted(qty - 1)}>
               −
@@ -269,7 +273,7 @@ function NeedCard({ shelter, need, now, busy, run }: NeedCardProps) {
           </Button>
         </div>
       )}
-    </article>
+    </li>
   )
 }
 

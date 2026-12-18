@@ -9,7 +9,9 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
   const board = {
     storm: used ? {} : null,
     reroutes: [],
-    claims: [{ claim_id: 'seed-maya', volunteer_id: 'vol:maya', status: 'PICKED_UP' }],
+    claims: [
+      { claim_id: 'seed-maya', volunteer_id: 'vol:maya', shelter_id: 'a', sku: 'BLANKET_WOOL', qty: 15, status: 'PICKED_UP' },
+    ],
     hubs: [{ hub_id: 'alpha', name: 'Hub Alpha' }],
     stock: [{ hub_id: 'alpha', sku: 'BLANKET_WOOL', available_qty: 25 }],
     volunteers: [{ id: 'vol:maya', name: 'Maya' }],
@@ -45,13 +47,19 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
       log.push('van')
       const status = viewerAnswers || 'PROPOSED'
       board.reroutes.push({
-        reroute_id: 'r', volunteer_id: 'vol:maya', from_shelter: 'a', to_shelter: 'b', sku: 'BLANKET_WOOL', qty: 15, status,
+        reroute_id: 'r', claim_id: 'seed-maya', volunteer_id: 'vol:maya', from_shelter: 'a', to_shelter: 'b', sku: 'BLANKET_WOOL', qty: 15, status,
       } as never)
       return {}
     }),
     accept: vi.fn(async () => {
       log.push('accept')
       board.reroutes[0]!.status = 'ACCEPTED'
+      board.claims[0]!.shelter_id = 'b'
+      return {}
+    }),
+    deliver: vi.fn(async () => {
+      log.push('deliver')
+      board.claims[0]!.status = 'DELIVERED'
       return {}
     }),
   }
@@ -71,14 +79,15 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
   return { play, log, said, api }
 }
 
-test('a fresh board plays storm, abandoned pickup, van and accept, each on the right screen', async () => {
+test('a fresh board plays storm, abandoned pickup, van, accept and delivery, each on the right screen', async () => {
   const { play, log, said } = theatre()
   await play()
   expect(log).toEqual([
-    'show judge', 'storm', 'show vol:rohit', 'claim', 'show desk:a', 'van', 'show vol:maya', 'accept',
+    'show judge', 'storm', 'show vol:rohit', 'claim', 'show desk:a', 'van', 'show vol:maya', 'accept', 'deliver',
+    'show judge',
   ])
-  expect([...new Set(said.map((c) => c.step))]).toEqual([1, 2, 3, 4])
-  expect(said.at(-1)!.text).toContain('15 blankets go to Shelter B')
+  expect([...new Set(said.map((c) => c.step))]).toEqual([1, 2, 3, 4, 5])
+  expect(said.at(-1)!.text).toContain('15 blankets delivered to Shelter B')
 })
 
 test('a board that was used before is reset first', async () => {
@@ -95,5 +104,6 @@ test('a viewer who answers the card first is not overruled', async () => {
   const { play, said, api } = theatre({ viewerAnswers: 'DECLINED' })
   await play()
   expect(api.accept).not.toHaveBeenCalled()
-  expect(said.at(-1)!.text).toContain('said no')
+  expect(said.some((c) => c.text.includes('said no'))).toBe(true)
+  expect(said.at(-1)!.text).toContain('delivered to Shelter A')
 })

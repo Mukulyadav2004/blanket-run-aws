@@ -2,6 +2,9 @@ import type { Board, Claim, Need, Reroute, Severity, StormReport } from './types
 
 export const API_URL = (import.meta.env?.VITE_API_URL ?? 'http://localhost:8787').replace(/\/$/, '')
 
+/** Response times mean something only when the API runs on AWS. */
+export const runsOnAws = (url: string) => new URL(url, 'http://localhost').hostname.endsWith('.amazonaws.com')
+
 const CLAIM_TRIES = 4
 
 export class ApiError extends Error {

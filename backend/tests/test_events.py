@@ -142,7 +142,7 @@ def tally(local, sid):
 def test_tally_starts_at_zero(local, sid):
     zero = {"total": 0, "simulated": 0}
     assert tally(local, sid) == {
-        name: zero for name in ("delivered", "oversells_refused", "returned", "reroutes_accepted")
+        name: zero for name in ("delivered", "oversells_refused", "returned", "redirected")
     }
 
 
@@ -165,7 +165,7 @@ def test_tally_counts_what_happened_and_says_what_was_simulated(local, sid):
         "delivered": {"total": 15, "simulated": 0},
         "oversells_refused": {"total": 5, "simulated": 3},
         "returned": {"total": 7, "simulated": 5},
-        "reroutes_accepted": {"total": 1, "simulated": 0},
+        "redirected": {"total": 15, "simulated": 0},
     }
     call(local, "POST", f"/sessions/{sid}/demo/reset")
     assert tally(local, sid)["oversells_refused"]["total"] == 0
@@ -179,3 +179,8 @@ def test_a_refusal_that_cannot_be_counted_is_still_a_refusal(local, sid, monkeyp
     body = {"hub_id": "alpha", "shelter_id": "b", "sku": SKU, "qty": 26}
     status, answer = call(local, "POST", f"/sessions/{sid}/claims", body, "vol:sana", **{"Idempotency-Key": "k"})
     assert (status, answer["code"]) == (409, "OUT_OF_STOCK")
+
+
+def test_the_board_says_how_cold_it_is_and_that_the_reading_is_simulated(local, sid):
+    weather = call(local, "GET", f"/sessions/{sid}/board")[1]["weather"]
+    assert weather == {"city": "Pune", "temp_c": 6, "simulated": True, "code_frost": True}

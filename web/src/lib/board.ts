@@ -36,6 +36,17 @@ export function openNeeds(board: Board): { shelter: Shelter; need: Need }[] {
     )
 }
 
+/** One entry per shelter, in the same order, with everything it still needs. */
+export function sheltersInNeed(board: Board): { shelter: Shelter; needs: Need[] }[] {
+  const entries: { shelter: Shelter; needs: Need[] }[] = []
+  for (const { shelter, need } of openNeeds(board)) {
+    const entry = entries.find((e) => e.shelter === shelter)
+    if (entry) entry.needs.push(need)
+    else entries.push({ shelter, needs: [need] })
+  }
+  return entries
+}
+
 export const NO_SHOW = 'vol:rohit'
 
 /** A claim Rohit can abandon: for the shelter that needs the most, as long as a hub has some left. */

@@ -19,7 +19,8 @@
 - **T20, reset:** it puts the same session back to its seed, including the AI toggle. It is not one transaction, so a claim made at the same instant could be lost or leave a counter off. Assumed fine for a one-person demo board; a second reset repairs it.
 - **T21, used board:** if anything has already happened on the board, the story resets it first. The play bar says so before the click.
 - **T21, viewer joins in:** if the viewer answers Maya's card before the story does, that answer counts, even a "no".
-- **T22, tally:** "delivered" and "returned" count items, "refused" counts claims, "reroutes accepted" counts trips. Refusals are stored in two META counters, real and simulated, so the simulated share can be shown. Every refused attempt counts, including a retry of the same claim. A reset sets the tally back to zero.
+- **T22, tally:** "delivered" and "returned" count items, "refused" counts claims, "redirected" counts the items whose volunteer accepted a reroute. Refusals are stored in two META counters, real and simulated, so the simulated share can be shown. Every refused attempt counts, including a retry of the same claim. A reset sets the tally back to zero.
+- **T25, banner before WeatherFn:** the Code Frost banner is in the app, but its 6 °C comes from the pune-coldwave scenario and is tagged SIMULATED. Assumed: Code Frost means 10 °C or below, the IMD cold-wave level for the plains. WeatherFn, the schedule and the multiplier are still to do, so T25 stays open.
 
 ## Decided (Fri 18 Dec)
 

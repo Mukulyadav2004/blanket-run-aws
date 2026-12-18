@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bestStock, isOpen, isStale, noShowClaim, openNeeds } from './board'
+import { bestStock, isOpen, isStale, noShowClaim, openNeeds, sheltersInNeed } from './board'
 import type { Board, Need, Reroute, Shelter } from './types'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -42,4 +42,16 @@ test('the no-show claim never asks for more than is needed or left, and is marke
   } as Board
   expect(noShowClaim(board)).toMatchObject({ shelter_id: 'b', qty: 3, simulated: true })
   expect(noShowClaim({ ...board, stock: [] })).toBeNull()
+})
+
+test('a shelter that needs two things is listed once', () => {
+  const jackets = { ...need('b', 8), sku: 'JACKET_CHILD' }
+  const board = {
+    shelters: [shelter('a', 'NORMAL'), shelter('b', 'CRITICAL')],
+    needs: [need('a', 9), need('b', 4), jackets],
+  } as Board
+  expect(sheltersInNeed(board).map((e) => [e.shelter.shelter_id, e.needs.map((n) => n.open_qty)])).toEqual([
+    ['b', [8, 4]],
+    ['a', [9]],
+  ])
 })

@@ -9,6 +9,9 @@ from blanketrun.common.timefmt import iso
 from blanketrun.scenarios import SCENARIOS
 from blanketrun.storm.ids import is_storm_place
 
+# In the plains, a cold wave starts when the night falls to 10 °C or below (IMD).
+CODE_FROST_C = 10
+
 # entity_type -> (board list, id attribute taken from the sort key)
 SECTIONS = {
     "HUB": ("hubs", "hub_id"),
@@ -41,11 +44,14 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
     if meta is None:
         return None
 
+    scenario = SCENARIOS[meta["scenario"]]
+    weather = scenario.WEATHER
     board = {
         "sid": sid,
         "server_time": iso(now),
         "ai_enabled": meta["ai_enabled"],
-        "volunteers": SCENARIOS[meta["scenario"]].VOLUNTEERS,
+        "volunteers": scenario.VOLUNTEERS,
+        "weather": {**weather, "code_frost": weather["temp_c"] <= CODE_FROST_C},
         "hubs": [],
         "stock": [],
         "shelters": [],

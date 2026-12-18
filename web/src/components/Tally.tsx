@@ -5,7 +5,7 @@ const FIGURES: [keyof Counts, string][] = [
   ['delivered', 'items delivered'],
   ['oversells_refused', 'claims refused because the stock was gone'],
   ['returned', 'unclaimed items put back by the timer'],
-  ['reroutes_accepted', 'trips sent where they were needed more'],
+  ['redirected', 'blankets redirected mid-way'],
 ]
 
 /** Counted from what the ledger stored for this board. Simulated shares are always named. */
