@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api, plainMessage } from './api'
 import { eventsConfig, listen } from './live'
-import { readParam, writeParam } from './persona'
+import { actorFrom, readParam, writeParam } from './persona'
 import type { Board } from './types'
 
 const POLL_MS = 3000
@@ -54,7 +54,7 @@ interface Fallbacks {
 
 export function SessionProvider({ children, loading, failed, missing }: Fallbacks) {
   const [sid, setSid] = useState(() => readParam('s'))
-  const [actor, setActorState] = useState(() => readParam('as') ?? 'vol:maya')
+  const [actor, setActorState] = useState(() => actorFrom(readParam('as')))
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)

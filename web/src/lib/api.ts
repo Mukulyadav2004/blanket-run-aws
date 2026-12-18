@@ -1,4 +1,5 @@
 import type { Board, Claim, Need, Reroute, Severity, StormReport } from './types'
+import { uuid } from './uuid'
 
 export const API_URL = (import.meta.env?.VITE_API_URL ?? 'http://localhost:8787').replace(/\/$/, '')
 
@@ -91,7 +92,7 @@ export const api = {
 
   /** One call per tap. Every retry carries the same key, so a tap can never claim twice. */
   claim(sid: string, actor: string, claim: NewClaim) {
-    const idempotencyKey = crypto.randomUUID()
+    const idempotencyKey = uuid()
     return persist(
       () => request<{ claim: Claim }>('POST', `/sessions/${sid}/claims`, { actor, body: claim, idempotencyKey }),
       ['CONTENTION', 'IN_PROGRESS', 'OFFLINE', 'BUSY'],

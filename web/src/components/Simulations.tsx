@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { api } from '../lib/api'
 import { isOpen, latestNoShow, NO_SHOW, noShowClaim } from '../lib/board'
-import { editNeed, vanArrived } from '../lib/needs'
+import { editNeed, findNeed, vanArrived } from '../lib/needs'
 import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
 import { useAction } from '../lib/useAction'
@@ -26,7 +26,7 @@ export function AbandonedPickup() {
       left > 0 ? (
         <>
           <span className="text-2xl font-bold tabular-nums">{countdown(left)}</span> until Rohit’s{' '}
-          {amount(last.qty, last.sku)} go back to {hubName(board, last.hub_id)}
+          {amount(last.qty, last.sku)} {last.qty === 1 ? 'goes' : 'go'} back to {hubName(board, last.hub_id)}
         </>
       ) : (
         'Time is up. Putting them back…'
@@ -42,8 +42,8 @@ export function AbandonedPickup() {
       {outcome?.problem && <Notice problem>{outcome.text}</Notice>}
       <Button
         className="w-full"
-        busy={busy !== null}
-        disabled={waiting || !next}
+        busy={busy === 'no-show'}
+        disabled={busy !== null || waiting || !next}
         onClick={() =>
           run('no-show', async () => {
             await api.claim(sid, NO_SHOW, next!)
@@ -61,7 +61,7 @@ export function MunicipalVan() {
   const { sid, board, actor, setActor, refresh, clockOffset } = useSession()
   const now = useClock() + clockOffset
   const { busy, outcome, run } = useAction()
-  const need = board.needs.find((n) => n.shelter_id === VAN_SHELTER)
+  const need = findNeed(board, VAN_SHELTER, 'BLANKET_WOOL')
   const where = shelterName(board, VAN_SHELTER)
   const proposal = board.reroutes.find((r) => r.from_shelter === VAN_SHELTER && isOpen(r, now))
   const enough = !need || need.requested_qty <= need.delivered_qty
@@ -88,14 +88,15 @@ export function MunicipalVan() {
       {!enough && (
         <Button
           className="w-full"
-          busy={busy !== null}
+          busy={busy === 'van'}
+          disabled={busy !== null}
           onClick={() =>
             run('van', async () => {
               await editNeed(sid, actor, need, vanArrived, refresh)
             })
           }
         >
-          Municipal van arrived at Shelter A
+          Municipal van arrived at {where}
         </Button>
       )}
       <PoweredBy>DynamoDB Streams → reconciler</PoweredBy>

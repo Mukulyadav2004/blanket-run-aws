@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { shelterOf, viewOf, type View } from '../lib/persona'
 import { useSession } from '../lib/session'
 import { Tag } from './ui'
@@ -12,8 +13,11 @@ const TABS: { view: View; label: string }[] = [
 const lastUsed: Record<View, string> = { volunteer: 'vol:maya', desk: 'desk:a', judge: 'judge' }
 
 export function Header() {
-  const { actor, offline, live } = useSession()
-  lastUsed[viewOf(actor)] = actor
+  const { actor, offline, live, board } = useSession()
+  const known = knownActor(actor, board.volunteers, board.shelters)
+  useEffect(() => {
+    if (known) lastUsed[viewOf(actor)] = actor
+  }, [known, actor])
   return (
     <header className="border-b border-rise">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">

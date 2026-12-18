@@ -18,7 +18,7 @@ export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecl
   const from = shelterName(board, reroute.from_shelter)
   const to = shelterName(board, reroute.to_shelter)
   return (
-    <article className="rounded-box border-2 border-lamp bg-dusk p-4 sm:p-5" aria-live="polite">
+    <article className="rounded-box border-2 border-lamp bg-dusk p-4 sm:p-5">
       <p className="text-mist">{from} has enough now.</p>
       <h3 className="mt-1 text-2xl font-bold">
         Take your {amount(reroute.qty, reroute.sku)} to {to}?
@@ -33,10 +33,10 @@ export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecl
         {claim.simulated && <SimulatedTag />}
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Button look="needsYou" busy={busy === 'accept'} disabled={busy !== null} onClick={onAccept}>
+        <Button look="needsYou" busy={busy === `accept-${reroute.reroute_id}`} disabled={busy !== null} onClick={onAccept}>
           Yes, take them there
         </Button>
-        <Button look="quiet" busy={busy === 'decline'} disabled={busy !== null} onClick={onDecline}>
+        <Button look="quiet" busy={busy === `decline-${reroute.reroute_id}`} disabled={busy !== null} onClick={onDecline}>
           No, keep going to {from.split(' ')[0]}
         </Button>
       </div>

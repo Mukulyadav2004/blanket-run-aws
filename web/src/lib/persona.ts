@@ -8,6 +8,11 @@ export function viewOf(actor: string): View {
   return actor.startsWith('desk:') ? 'desk' : 'judge'
 }
 
+const ACTOR = /^(judge|(vol|desk):[a-z0-9-]+)$/
+
+/** Who the address names. Anything that cannot be an actor becomes Maya, because a bad X-Actor header stops every call. */
+export const actorFrom = (param: string | null) => (param && ACTOR.test(param) ? param : 'vol:maya')
+
 export const shelterOf = (actor: string) => actor.replace(/^desk:/, '')
 
 export function personaName(board: Board, actor: string): string {

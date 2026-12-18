@@ -3,6 +3,8 @@
  * Whenever this is not connected, the page polls instead.
  */
 
+import { uuid } from './uuid'
+
 export interface EventsConfig {
   url: string
   key: string
@@ -69,7 +71,7 @@ export function listen(
       switch (message.type) {
         case 'connection_ack':
           silenceMs = message.connectionTimeoutMs ?? 300_000
-          current.send(JSON.stringify({ type: 'subscribe', id: crypto.randomUUID(), channel: `/sessions/${sid}`, authorization }))
+          current.send(JSON.stringify({ type: 'subscribe', id: uuid(), channel: `/sessions/${sid}`, authorization }))
           break
         case 'subscribe_success':
           retryMs = FIRST_RETRY_MS

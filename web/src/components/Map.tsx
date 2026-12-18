@@ -3,6 +3,8 @@ import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef } from 'react'
 import type { Board, Reroute } from '../lib/types'
 
+const INDIA: L.LatLngTuple = [22, 79]
+
 /** Where the hub and the shelters are. A proposed reroute is a dashed line from the old target to the new one. */
 export function Map({ board, reroutes }: { board: Board; reroutes: Reroute[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -18,7 +20,8 @@ export function Map({ board, reroutes }: { board: Board; reroutes: Reroute[] }) 
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(created)
     const places = [...board.hubs, ...board.shelters].filter((p) => p.lat !== undefined && p.lon !== undefined)
-    created.fitBounds(L.latLngBounds(places.map((p) => [p.lat!, p.lon!])), { padding: [44, 44] })
+    if (places.length) created.fitBounds(L.latLngBounds(places.map((p) => [p.lat!, p.lon!])), { padding: [44, 44] })
+    else created.setView(INDIA, 4)
     drawn.current = L.layerGroup().addTo(created)
     map.current = created
     const resized = new ResizeObserver(() => created.invalidateSize())

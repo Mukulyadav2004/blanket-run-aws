@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Map } from '../components/Map'
 import { RerouteCard } from '../components/RerouteCard'
 import { Button, Empty, Notice, SimulatedTag, StaleTag, Tag } from '../components/ui'
-import { ApiError, api, plainMessage } from '../lib/api'
+import { api } from '../lib/api'
 import { bestStock, IN_FLIGHT, isOpen, isStale, openReroute, sheltersInNeed } from '../lib/board'
+import { claimRefused } from '../lib/refusal'
 import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
 import type { Board, Claim, Need, Shelter } from '../lib/types'
@@ -30,6 +31,12 @@ export function Volunteer() {
         <h2 id="deliveries" className="text-2xl font-semibold">
           Your deliveries
         </h2>
+        {/* Says it once. On the card itself, a screen reader would read out every second of the countdown. */}
+        <p role="status" className="sr-only">
+          {waiting
+            .map((r) => `${shelterName(board, r.from_shelter)} has enough now. Can you go to ${shelterName(board, r.to_shelter)}?`)
+            .join(' ')}
+        </p>
         {outcome && <Notice problem={outcome.problem}>{outcome.text}</Notice>}
         {active.length === 0 && (
           <div className="rounded-box bg-dusk p-4 sm:p-5">
@@ -48,13 +55,13 @@ export function Volunteer() {
               now={now}
               busy={busy}
               onAccept={() =>
-                run('accept', async () => {
+                run(`accept-${reroute.reroute_id}`, async () => {
                   await api.accept(sid, actor, reroute.reroute_id)
                   return `Thank you. ${shelterName(board, reroute.to_shelter)} is expecting your ${amount(reroute.qty, reroute.sku)}.`
                 })
               }
               onDecline={() =>
-                run('decline', async () => {
+                run(`decline-${reroute.reroute_id}`, async () => {
                   await api.decline(sid, actor, reroute.reroute_id)
                   return `All right. Keep going to ${shelterName(board, reroute.from_shelter)}.`
                 })
@@ -222,19 +229,6 @@ function NeedRow({ shelter, need, busy, run }: NeedRowProps) {
   const items = itemWord(need.sku, 2)
   const key = `claim-${need.shelter_id}-${need.sku}`
 
-  const explain = (error: unknown) => {
-    if (error instanceof ApiError && error.code === 'OUT_OF_STOCK') {
-      const left = Number(error.live.available_qty ?? 0)
-      return left > 0
-        ? `Someone was faster. ${left} ${items} left at the hub, so try a smaller number.`
-        : `Someone was faster. The hub has no ${items} left right now.`
-    }
-    if (error instanceof ApiError && error.code === 'NEED_FILLED') {
-      return `${shelter.name} needs only ${Math.max(0, Number(error.live.open_qty ?? 0))} more now.`
-    }
-    return plainMessage(error)
-  }
-
   return (
     <li className="mt-4 border-t border-rise pt-4 first:mt-1 first:border-0 first:pt-0">
       <p>
@@ -263,9 +257,9 @@ function NeedRow({ shelter, need, busy, run }: NeedRowProps) {
                 key,
                 async () => {
                   await api.claim(sid, actor, { hub_id: stock.hub_id, shelter_id: shelter.shelter_id, sku: need.sku, qty })
-                  return `${amount(qty, need.sku)} are set aside for you at ${hubName(board, stock.hub_id)}.`
+                  return `${amount(qty, need.sku)} ${qty === 1 ? 'is' : 'are'} set aside for you at ${hubName(board, stock.hub_id)}.`
                 },
-                explain,
+                (error) => claimRefused(error, shelter.name, need.sku),
               )
             }
           >
