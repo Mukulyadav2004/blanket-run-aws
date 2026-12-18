@@ -3,7 +3,7 @@
 from aws_lambda_powertools import Logger
 from boto3.dynamodb.types import TypeDeserializer
 
-from blanketrun.stream import ports
+from blanketrun.common import ports
 
 logger = Logger()
 _deserializer = TypeDeserializer()
@@ -24,14 +24,7 @@ def route(record: dict) -> None:
         started = ports.start_lease(f"{sid}-{claim_id}", workflow_input)
         logger.info("Lease started" if started else "Lease was already started", extra=workflow_input)
     if _is_new_surplus(record["eventName"], old, new):
-        ports.start_reconcile(
-            {
-                "sid": sid,
-                "shelter_id": new["shelter_id"],
-                "sku": new["sku"],
-                "need_version": int(new["version"]),
-            }
-        )
+        ports.start_reconcile({"sid": sid, "shelter_id": new["shelter_id"], "sku": new["sku"]})
     try:
         ports.publish(sid, new["entity_type"], new["SK"])
     except Exception:

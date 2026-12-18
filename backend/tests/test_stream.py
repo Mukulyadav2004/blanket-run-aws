@@ -4,9 +4,9 @@ import boto3
 import pytest
 from botocore.stub import Stubber
 
+from blanketrun.common import ports
 from blanketrun.common.store import to_attributes
 from blanketrun.local.app import LambdaContext
-from blanketrun.stream import ports
 from blanketrun.stream.handler import handler
 
 PK = "SESS#abcd1234"
@@ -89,7 +89,7 @@ def test_only_a_desk_edit_with_surplus_starts_a_reconcile(calls, event_name, old
     reconciles = made_by(calls, "start_reconcile")
     assert len(reconciles) == expected
     if expected:
-        event = {"sid": "abcd1234", "shelter_id": "a", "sku": "BLANKET_WOOL", "need_version": 2}
+        event = {"sid": "abcd1234", "shelter_id": "a", "sku": "BLANKET_WOOL"}
         assert reconciles == [(event,)]
 
 

@@ -232,3 +232,17 @@ def test_production_code_does_not_know_about_local_mode():
         if path.relative_to(PACKAGE).parts[0] != "local":
             source = path.read_text()
             assert "blanketrun.local" not in source and "BLANKETRUN_LOCAL" not in source, path
+
+
+def test_need_met_leads_to_a_proposal_by_itself(app):
+    sid = app.seed()
+    response = app.request(
+        "PUT", f"/sessions/{sid}/shelters/a/needs/BLANKET_WOOL", body=json.dumps({"requested_qty": 0})
+    )
+    assert response.status == 200
+    give_up = time.monotonic() + 10
+    while not (reroutes := json.loads(app.request("GET", f"/sessions/{sid}/board").body)["reroutes"]):
+        assert time.monotonic() < give_up
+        time.sleep(0.1)
+    [proposal] = reroutes
+    assert (proposal["claim_id"], proposal["to_shelter"], proposal["status"]) == ("seed-maya", "b", "PROPOSED")

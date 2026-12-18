@@ -1,14 +1,11 @@
-"""What the router sets in motion. Local mode replaces these functions with in-process ones."""
+"""Other services that the functions set in motion. Local mode replaces these functions with in-process ones."""
 
 import json
 import os
 from functools import cache
 
 import boto3
-from aws_lambda_powertools import Logger
 from botocore.exceptions import ClientError
-
-logger = Logger()
 
 
 @cache
@@ -31,11 +28,9 @@ def start_lease(name: str, workflow_input: dict) -> bool:
 
 def start_reconcile(event: dict) -> None:
     """Invoke ReconcilerFn without waiting for it."""
-    function = os.environ.get("RECONCILER_FUNCTION")
-    if not function:  # until T14 deploys it
-        logger.warning("Surplus found, but there is no reconciler yet", extra={"event": event})
-        return
-    _client("lambda").invoke(FunctionName=function, InvocationType="Event", Payload=json.dumps(event))
+    _client("lambda").invoke(
+        FunctionName=os.environ["RECONCILER_FUNCTION"], InvocationType="Event", Payload=json.dumps(event)
+    )
 
 
 def publish(sid: str, entity_type: str, sk: str) -> None:

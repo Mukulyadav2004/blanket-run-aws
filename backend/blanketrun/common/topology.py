@@ -33,6 +33,7 @@ HTTP_FUNCTIONS = {
 # The functions behind events.
 LEASE_HANDLER = "blanketrun.lease.handler.handler"
 STREAM_HANDLER = "blanketrun.stream.handler.handler"
+RECONCILER_HANDLER = "blanketrun.reroute.handler.handler"
 
 # The stream delivers only rows of these types. Audit, storm and session rows never reach the router.
 STREAM_ENTITY_TYPES = ["HUB_STOCK", "SHELTER_NEED", "CLAIM", "REROUTE"]

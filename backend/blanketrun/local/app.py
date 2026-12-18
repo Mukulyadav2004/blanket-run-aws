@@ -10,6 +10,7 @@ import time
 import uuid
 from typing import NamedTuple
 
+from blanketrun.common import ports
 from blanketrun.common.topology import (
     CORS_EXPOSE_HEADERS,
     CORS_HEADERS,
@@ -17,11 +18,12 @@ from blanketrun.common.topology import (
     HTTP_FUNCTIONS,
     LEASE_HANDLER,
     MAIN_TABLE,
+    RECONCILER_HANDLER,
     ROUTES,
     STREAM_HANDLER,
     Route,
 )
-from blanketrun.local import env, stubs
+from blanketrun.local import env
 from blanketrun.local.dynamodb import LocalDynamoDB
 from blanketrun.local.invoke import invoke_async
 from blanketrun.local.lease import LeaseWorkflows
@@ -64,28 +66,39 @@ class LocalApp:
         # Every deployed function has a process of its own and serves one event at a time. Here they
         # share one process, and with it Powertools' metrics and logger state, so they take turns.
         self._turn = threading.Lock()
+        self._background: list[threading.Thread] = []
         self._routes = [(route, _route_pattern(route.path)) for route in ROUTES]
         self.leases = LeaseWorkflows(lambda event: self._invoke("LeaseFn", event))
         self.stream = StreamPoller(MAIN_TABLE.name, lambda event: self._invoke("StreamRouterFn", event))
 
     def start(self) -> None:
         self._dynamodb.start()
-        for name, target in {**HTTP_FUNCTIONS, "LeaseFn": LEASE_HANDLER, "StreamRouterFn": STREAM_HANDLER}.items():
+        functions = {
+            **HTTP_FUNCTIONS,
+            "LeaseFn": LEASE_HANDLER,
+            "ReconcilerFn": RECONCILER_HANDLER,
+            "StreamRouterFn": STREAM_HANDLER,
+        }
+        for name, target in functions.items():
             module, attribute = target.rsplit(".", 1)
             self._handlers[name] = getattr(importlib.import_module(module), attribute)
-        ports = importlib.import_module("blanketrun.stream.ports")
         self._restore_ports = {name: getattr(ports, name) for name in ("start_lease", "start_reconcile")}
         ports.start_lease = self.leases.start
-        ports.start_reconcile = lambda event: invoke_async(stubs.reconciler, event)
+        ports.start_reconcile = self._start_reconcile
         self.stream.start()
 
     def stop(self) -> None:
         self.stream.stop()
         self.leases.stop()
-        ports = importlib.import_module("blanketrun.stream.ports")
+        for thread in self._background:
+            thread.join()  # nothing may touch DynamoDB once moto is gone
         for name, function in self._restore_ports.items():
             setattr(ports, name, function)
         self._dynamodb.stop()
+
+    def _start_reconcile(self, event: dict) -> None:
+        self._background = [thread for thread in self._background if thread.is_alive()]
+        self._background.append(invoke_async(lambda e: self._invoke("ReconcilerFn", e), event))
 
     def _invoke(self, function: str, event: dict):
         with self._turn:

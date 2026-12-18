@@ -110,3 +110,10 @@ def test_stream_router_may_start_only_the_lease_workflow(template):
     ]
     assert statement["Action"] == "states:StartExecution"
     assert "ClaimLease" in statement["Resource"]["Ref"]
+
+
+def test_reconciler_retries_twice_then_goes_to_its_dlq(template):
+    [config] = template.find_resources("AWS::Lambda::EventInvokeConfig").values()
+    assert "ReconcilerFn" in json.dumps(config["Properties"]["FunctionName"])
+    assert config["Properties"]["MaximumRetryAttempts"] == 2
+    assert "ReconcilerDlq" in json.dumps(config["Properties"]["DestinationConfig"]["OnFailure"])

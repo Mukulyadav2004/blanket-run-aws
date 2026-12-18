@@ -2,6 +2,9 @@
 
 - **T10, audit:** the task says "audit" without a shape. Assumed: one `AUDIT#<time>#<claim>#<action>` row (entity_type AUDIT) in the session partition, written in the same transaction as the change. The board and the stream router ignore these rows.
 - **T10, missing claim:** if the claim no longer exists (for example after a session reset), LeaseFn returns status `GONE` and the workflow ends normally.
-- **T12, reconcile trigger:** ReconcilerFn arrives in T14. Until `RECONCILER_FUNCTION` is set, the router logs the surplus instead of invoking anything.
 - **T12, publish hook:** it does nothing until T23 adds AppSync Events; a failure in it never fails the record.
 - **T12, start of the stream:** the mapping starts at TRIM_HORIZON, so claims made while the first deployment finishes still get a lease.
+- **T14, proposal id:** the id is a hash of (sid, claim_id, need.version), as specified. When a target fills up, the reconciler runs again for the same need.version, and that id is taken. Assumed: after n superseded proposals, n is added to the hash, so the first id is unchanged and retries stay deterministic.
+- **T14, no repeat:** a claim whose proposal was declined or expired is not proposed again until the shelter desk edits the need again.
+- **T14, nothing fits:** if no claim fits the surplus, or no shelter can take a claim, the reconciler only logs a warning. A coordinator alert would belong to T24.
+- **T14, overlapping proposals:** quantities of live proposals count as already promised to their target, so two proposals never rely on the same need.

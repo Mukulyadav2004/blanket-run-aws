@@ -14,6 +14,7 @@ SECTIONS = {
     "SHELTER": ("shelters", "shelter_id"),
     "SHELTER_NEED": ("needs", None),
     "CLAIM": ("claims", "claim_id"),
+    "REROUTE": ("reroutes", "reroute_id"),
 }
 
 
