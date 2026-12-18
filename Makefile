@@ -3,7 +3,7 @@ PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
 BUILD  := build/core
 
-.PHONY: setup build-lambda test test-backend test-infra deploy invariants verify
+.PHONY: setup build-lambda test test-backend test-infra deploy local invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -17,6 +17,7 @@ build-lambda:
 		--only-binary=:all: --target $(BUILD) -r backend/requirements.txt
 	rm -rf $(BUILD)/botocore* $(BUILD)/urllib3* $(BUILD)/dateutil $(BUILD)/python_dateutil* $(BUILD)/six*
 	cp -R backend/blanketrun $(BUILD)/blanketrun
+	rm -rf $(BUILD)/blanketrun/local
 	find $(BUILD) -name __pycache__ -type d -prune -exec rm -rf {} +
 
 test: test-backend test-infra
@@ -30,8 +31,13 @@ test-infra:
 deploy: build-lambda
 	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never
 
+# Dev server on http://localhost:8787 with in-process DynamoDB. Set PORT to change the port.
+local:
+	cd backend && BLANKETRUN_LOCAL=1 $(PYTHON) -m blanketrun.local.server
+
+# LOCAL=1 checks a session of the running `make local` server instead of the deployed table.
 invariants:
 	@test -n "$(SID)" || { echo "usage: make invariants SID=<sid>"; exit 2; }
-	@$(PYTHON) scripts/invariants.py --sid "$(SID)"
+	@$(PYTHON) scripts/invariants.py --sid "$(SID)" $(if $(LOCAL),--url http://localhost:$(or $(PORT),8787))
 
 verify: test

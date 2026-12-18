@@ -11,7 +11,10 @@ os.environ.update(
     AWS_SESSION_TOKEN="testing",
     AWS_DEFAULT_REGION="ap-south-1",
     TABLE_NAME="BlanketRunTable",
+    IDEMPOTENCY_TABLE="BlanketRunIdempotency",
     POWERTOOLS_SERVICE_NAME="blanketrun",
     POWERTOOLS_TRACE_DISABLED="true",
 )
 os.environ.pop("AWS_PROFILE", None)
+
+import moto  # noqa: E402, F401  (imported first, so that it patches every boto3 client)

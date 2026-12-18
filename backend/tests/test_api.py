@@ -8,6 +8,8 @@ from moto import mock_aws
 
 from blanketrun.api.handler import handler
 from blanketrun.common.store import get_table
+from blanketrun.common.topology import MAIN_TABLE
+from blanketrun.local.dynamodb import create_table
 
 CONTEXT = SimpleNamespace(
     function_name="ApiFn",
@@ -21,18 +23,8 @@ CONTEXT = SimpleNamespace(
 def table():
     with mock_aws():
         get_table.cache_clear()
-        yield boto3.resource("dynamodb").create_table(
-            TableName="BlanketRunTable",
-            KeySchema=[
-                {"AttributeName": "PK", "KeyType": "HASH"},
-                {"AttributeName": "SK", "KeyType": "RANGE"},
-            ],
-            AttributeDefinitions=[
-                {"AttributeName": "PK", "AttributeType": "S"},
-                {"AttributeName": "SK", "AttributeType": "S"},
-            ],
-            BillingMode="PAY_PER_REQUEST",
-        )
+        create_table(MAIN_TABLE)
+        yield boto3.resource("dynamodb").Table(MAIN_TABLE.name)
         get_table.cache_clear()
 
 

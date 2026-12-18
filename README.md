@@ -17,6 +17,9 @@ Prerequisites: Python 3.12, Node.js (for `npx aws-cdk`), and AWS credentials. Do
 make setup                                       # create .venv and install dev dependencies
 make test                                        # backend + infra tests
 
+make local                                       # API on http://localhost:8787, no AWS needed
+make invariants SID=<sid> LOCAL=1                # check a session of the local server
+
 # once per AWS account
 PATH="$PWD/.venv/bin:$PATH" npx aws-cdk@2 bootstrap aws://<account-id>/ap-south-1
 

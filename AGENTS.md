@@ -31,6 +31,11 @@ Every change to this repo must follow these rules.
 - Errors are JSON `{code, message, live?}`.
 - Every request may carry header `X-Actor` (e.g. `vol:maya`).
 
+## Local mode
+- `make local` runs the real Lambda handlers against in-process DynamoDB (moto). Only `backend/blanketrun/local/` may know that we are local; production code never imports it.
+- Every task must keep `make local` working and wire its local adapter (stream, lease, async invoke) in the same commit.
+
 ## Git
+- Run `bash scripts/gate.sh` before every commit; it must be green.
 - Small commits with clear messages.
 - No secrets in the repo. Never commit `.env*`.
