@@ -68,6 +68,7 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/reroutes/{id}/accept",
         "POST /sessions/{sid}/reroutes/{id}/decline",
         "PUT /sessions/{sid}/demo/ai",
+        "POST /sessions/{sid}/demo/reset",
         "POST /sessions/{sid}/demo/storm",
         "POST /sessions/{sid}/demo/storm-hub",
     }
@@ -82,6 +83,7 @@ def test_http_api_routes_and_throttling(template):
                 route: {"ThrottlingRateLimit": 1, "ThrottlingBurstLimit": 2}
                 for route in (
                     "POST /sessions",
+                    "POST /sessions/{sid}/demo/reset",
                     "POST /sessions/{sid}/demo/storm",
                     "POST /sessions/{sid}/demo/storm-hub",
                 )

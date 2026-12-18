@@ -12,6 +12,11 @@
 - **T16, Bedrock mode:** the CDK context defaults to `bedrockMode=free` (Nova Lite in us-east-1) and `aiAvailable=true`. If Bedrock does not answer, every proposal falls back to the template.
 - **T16, time limit:** the 10 seconds cover all claims of one reconcile run together, not each claim. Later claims use the template once the time is spent.
 - **T16, kill switch unreadable:** if the SSM parameter cannot be read, AI counts as off.
+- **T19, "Need met":** it sets the request to what was already delivered. Anything still on the way becomes surplus and is offered elsewhere. The desk can undo it with one tap.
+- **T20, simulated claims:** `POST claims` takes an optional `simulated: true`, which the judge console uses for the abandoned pickup. It only adds the SIMULATED tag; the ledger treats the claim like any other. T24 should not send alerts for simulated claims.
+- **T20, van:** `PUT needs` takes an optional `cause: "municipal_van"`, which marks the edit as simulated in the event log.
+- **T20, need history:** every need edit now writes an AUDIT row in the same transaction. The event log is built from stored rows only.
+- **T20, reset:** it puts the same session back to its seed, including the AI toggle. It is not one transaction, so a claim made at the same instant could be lost or leave a counter off. Assumed fine for a one-person demo board; a second reset repairs it.
 
 ## Decided (Fri 18 Dec)
 

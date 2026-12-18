@@ -1,3 +1,4 @@
+import type { NewClaim } from './api'
 import type { Board, Claim, Need, Reroute, Shelter, Stock } from './types'
 
 const STALE_MS = 4 * 3_600_000
@@ -34,3 +35,22 @@ export function openNeeds(board: Board): { shelter: Shelter; need: Need }[] {
         b.need.open_qty - a.need.open_qty,
     )
 }
+
+export const NO_SHOW = 'vol:rohit'
+
+/** A claim Rohit can abandon: for the shelter that needs the most, as long as a hub has some left. */
+export function noShowClaim(board: Board): NewClaim | null {
+  for (const { shelter, need } of openNeeds(board)) {
+    const stock = bestStock(board, need.sku)
+    if (!stock) continue
+    const qty = Math.min(5, need.open_qty, stock.available_qty)
+    return { hub_id: stock.hub_id, shelter_id: shelter.shelter_id, sku: need.sku, qty, simulated: true }
+  }
+  return null
+}
+
+/** The latest claim Rohit was made to abandon. */
+export const latestNoShow = (board: Board): Claim | undefined =>
+  board.claims
+    .filter((c) => c.volunteer_id === NO_SHOW && c.simulated)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]

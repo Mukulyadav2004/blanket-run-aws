@@ -1,4 +1,4 @@
-import type { Board, Claim, Need, Reroute, Severity } from './types'
+import type { Board, Claim, Need, Reroute, Severity, StormReport } from './types'
 
 export const API_URL = (import.meta.env?.VITE_API_URL ?? 'http://localhost:8787').replace(/\/$/, '')
 
@@ -67,12 +67,16 @@ export interface NewClaim {
   shelter_id: string
   sku: string
   qty: number
+  /** Made by the judge console, so it is tagged everywhere. */
+  simulated?: boolean
 }
 
 export interface NeedEdit {
   requested_qty: number
   expected_version?: number
   severity?: Severity
+  /** Set when the judge console simulates the edit. */
+  cause?: 'municipal_van'
 }
 
 export const api = {
@@ -109,4 +113,12 @@ export const api = {
       actor,
       body: edit,
     }),
+
+  storm: (sid: string) => request<StormReport>('POST', `/sessions/${sid}/demo/storm`, { actor: 'judge', body: {} }),
+
+  reset: (sid: string) =>
+    persist(() => request<{ sid: string }>('POST', `/sessions/${sid}/demo/reset`, { actor: 'judge' }), ['BUSY'], 3),
+
+  setAi: (sid: string, enabled: boolean) =>
+    request<{ ai_enabled: boolean }>('PUT', `/sessions/${sid}/demo/ai`, { actor: 'judge', body: { enabled } }),
 }

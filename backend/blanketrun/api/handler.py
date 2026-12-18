@@ -8,9 +8,10 @@ from aws_lambda_powertools.logging import correlation_paths
 
 from blanketrun.api.board import build_board
 from blanketrun.api.errors import ApiError, install_error_handlers, json_response
+from blanketrun.api.events import MUNICIPAL_VAN
 from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
-from blanketrun.common.store import get_table, load_session, set_ai_enabled, write_items
+from blanketrun.common.store import get_table, load_session, replace_session, set_ai_enabled, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, get_claim, pickup
@@ -28,6 +29,7 @@ SID_ALPHABET = string.ascii_lowercase + string.digits
 MAX_CLAIM_QTY = 1000
 MAX_NEED_QTY = 10_000
 SEVERITIES = ("NORMAL", "CRITICAL")
+CAUSES = (MUNICIPAL_VAN,)  # why a need changed, when the judge console simulates it
 
 
 @app.post("/sessions")
@@ -73,7 +75,7 @@ def create_claim(sid: str):
             "body": claim_body,
             "pickup_lease_s": int(meta["pickup_lease_s"]),
             "ttl": int(meta["ttl"]),
-            "simulated": is_storm_place(claim_body["hub_id"]),
+            "simulated": is_storm_place(claim_body["hub_id"]) or body.get("simulated") is True,
         }
     )
     return json_response(
@@ -111,8 +113,11 @@ def update_need(sid: str, shelter_id: str, sku: str):
     severity = body.get("severity")
     if severity is not None and severity not in SEVERITIES:
         raise ApiError(400, "INVALID_BODY", f"severity must be one of {', '.join(SEVERITIES)}.")
+    cause = body.get("cause")
+    if cause is not None and cause not in CAUSES:
+        raise ApiError(400, "INVALID_BODY", f"cause must be one of {', '.join(CAUSES)}.")
     session_meta(sid)
-    return json_response(200, set_need(sid, shelter_id, sku, requested_qty, expected_version, severity))
+    return json_response(200, set_need(sid, shelter_id, sku, requested_qty, expected_version, severity, cause))
 
 
 @app.post("/sessions/<sid>/reroutes/<reroute_id>/accept")
@@ -141,6 +146,16 @@ def toggle_ai(sid: str):
     session_meta(sid)
     set_ai_enabled(sid, enabled)
     return json_response(200, {"ai_enabled": enabled})
+
+
+@app.post("/sessions/<sid>/demo/reset")
+@tracer.capture_method
+def reset(sid: str):
+    """Start the same session over. Timers of removed claims find nothing to do."""
+    scenario = SCENARIOS[session_meta(sid)["scenario"]]
+    replace_session(get_table(), sid, scenario.build(sid, utc_now()))
+    logger.info("Session reset", extra={"sid": sid})
+    return json_response(200, {"sid": sid})
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)

@@ -1,0 +1,163 @@
+import type { ReactNode } from 'react'
+import { api } from '../lib/api'
+import { isOpen, latestNoShow, NO_SHOW, noShowClaim } from '../lib/board'
+import { editNeed, vanArrived } from '../lib/needs'
+import { useSession } from '../lib/session'
+import { countdown, useClock } from '../lib/time'
+import { useAction } from '../lib/useAction'
+import { amount, hubName, shelterName, volunteerName } from '../lib/words'
+import { Button, Notice, Panel, SimulatedTag } from './ui'
+
+/** The shelter the van drives to. In the scenario, Maya is on the way there. */
+const VAN_SHELTER = 'a'
+
+export function AbandonedPickup() {
+  const { sid, board, clockOffset } = useSession()
+  const now = useClock() + clockOffset
+  const { busy, outcome, run } = useAction()
+  const next = noShowClaim(board)
+  const last = latestNoShow(board)
+  const waiting = last?.status === 'CLAIMED'
+
+  let status: ReactNode = null
+  if (last && waiting) {
+    const left = Date.parse(last.lease_expires_at!) - now
+    status =
+      left > 0 ? (
+        <>
+          <span className="text-2xl font-bold tabular-nums">{countdown(left)}</span> until Rohit’s{' '}
+          {amount(last.qty, last.sku)} go back to {hubName(board, last.hub_id)}
+        </>
+      ) : (
+        'Time is up. Putting them back…'
+      )
+  } else if (last?.status === 'EXPIRED') {
+    status = `Rohit never came. ${amount(last.qty, last.sku)} went back on the board by themselves.`
+  }
+
+  return (
+    <Panel title="A pickup nobody makes" aside={<SimulatedTag />}>
+      <p className="mb-4 text-mist">Rohit claims blankets and never comes for them. After a minute, others can have them.</p>
+      {status && <p className="mb-4">{status}</p>}
+      {outcome?.problem && <Notice problem>{outcome.text}</Notice>}
+      <Button
+        className="w-full"
+        busy={busy !== null}
+        disabled={waiting || !next}
+        onClick={() =>
+          run('no-show', async () => {
+            await api.claim(sid, NO_SHOW, next!)
+          })
+        }
+      >
+        {waiting ? 'Waiting for Rohit' : next ? `Claim ${amount(next.qty, next.sku)} as Rohit` : 'Nothing left to claim'}
+      </Button>
+    </Panel>
+  )
+}
+
+export function MunicipalVan() {
+  const { sid, board, actor, setActor, refresh, clockOffset } = useSession()
+  const now = useClock() + clockOffset
+  const { busy, outcome, run } = useAction()
+  const need = board.needs.find((n) => n.shelter_id === VAN_SHELTER)
+  const where = shelterName(board, VAN_SHELTER)
+  const proposal = board.reroutes.find((r) => r.from_shelter === VAN_SHELTER && isOpen(r, now))
+  const enough = !need || need.requested_qty <= need.delivered_qty
+
+  return (
+    <Panel title="A van gets there first" aside={<SimulatedTag />}>
+      <p className="mb-4 text-mist">
+        A city van brings blankets to {where}. Whoever is still on the way there is asked to go where they’re needed.
+      </p>
+      {proposal ? (
+        <div className="mb-4 grid gap-3">
+          <p>
+            {volunteerName(board, proposal.volunteer_id)} was asked to take {amount(proposal.qty, proposal.sku)} to{' '}
+            {shelterName(board, proposal.to_shelter)}.
+          </p>
+          <Button look="needsYou" onClick={() => setActor(proposal.volunteer_id)}>
+            Answer as {volunteerName(board, proposal.volunteer_id)}
+          </Button>
+        </div>
+      ) : (
+        enough && <p className="mb-4">{where} has enough now.</p>
+      )}
+      {outcome?.problem && <Notice problem>{outcome.text}</Notice>}
+      {!enough && (
+        <Button
+          className="w-full"
+          busy={busy !== null}
+          onClick={() =>
+            run('van', async () => {
+              await editNeed(sid, actor, need, vanArrived, refresh)
+            })
+          }
+        >
+          Municipal van arrived at Shelter A
+        </Button>
+      )}
+    </Panel>
+  )
+}
+
+export function Settings() {
+  const { sid, board } = useSession()
+  const { busy, outcome, run } = useAction()
+  const on = board.ai_enabled
+  return (
+    <Panel title="This board">
+      {outcome && (
+        <div className="mb-4">
+          <Notice problem={outcome.problem}>{outcome.text}</Notice>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div>
+          <h3 className="font-semibold" id="ai-label">
+            Let AI word the messages
+          </h3>
+          <p className="text-mist">
+            Code always decides who goes where. With this off, or if the AI is slow or wrong, a fixed sentence is used.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby="ai-label"
+          disabled={busy !== null}
+          onClick={() =>
+            run('ai', async () => {
+              await api.setAi(sid, !on)
+            })
+          }
+          className="flex min-h-12 items-center gap-3 justify-self-start rounded-[10px] px-1 font-semibold"
+        >
+          <span className={`flex h-7 w-12 rounded-full p-1 transition-colors ${on ? 'bg-paper' : 'bg-line'}`}>
+            <span className={`size-5 rounded-full transition-transform ${on ? 'translate-x-5 bg-night' : 'bg-mist'}`} />
+          </span>
+          <span className="w-7 text-left">{on ? 'On' : 'Off'}</span>
+        </button>
+        <div>
+          <h3 className="font-semibold">Start over</h3>
+          <p className="text-mist">Puts every blanket, need and claim back to how the evening began.</p>
+        </div>
+        <Button
+          look="quiet"
+          className="justify-self-start"
+          busy={busy === 'reset'}
+          disabled={busy !== null}
+          onClick={() =>
+            run('reset', async () => {
+              await api.reset(sid)
+              return 'The board is back to the start of the evening.'
+            })
+          }
+        >
+          Reset the board
+        </Button>
+      </div>
+    </Panel>
+  )
+}

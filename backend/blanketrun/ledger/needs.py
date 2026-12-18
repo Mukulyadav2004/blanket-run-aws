@@ -18,14 +18,15 @@ def set_need(
     requested_qty: int,
     expected_version: int | None = None,
     severity: str | None = None,
+    cause: str | None = None,
 ) -> dict:
-    """Set requested_qty and return {need, surplus_qty}.
+    """Set requested_qty and return {need, surplus_qty}. A cause marks the edit as simulated.
 
     Claims change pledged_qty without touching the version, so the write checks all three values it
     was computed from, and starts over if any of them moved.
     """
     for _ in range(MAX_RETRIES + 1):
-        current = _read_need(sid, shelter_id, sku)
+        current, ttl = _read_need(sid, shelter_id, sku)
         if expected_version is not None and current["version"] != expected_version:
             raise StaleVersion({name: current[name] for name in QUANTITIES})
         need = {
@@ -36,7 +37,7 @@ def set_need(
             "updated_at": iso(utc_now()),
         }
         try:
-            transact(_transaction(sid, current, need, severity))
+            transact([*_transaction(sid, current, need, severity), _audit(sid, current, need, ttl, severity, cause)])
         except ConditionFailed as failure:
             if failure.failed(1):  # there is no such shelter, only a need row (a storm)
                 raise UnknownItem() from None
@@ -45,12 +46,13 @@ def set_need(
     raise Contention()
 
 
-def _read_need(sid: str, shelter_id: str, sku: str) -> dict:
+def _read_need(sid: str, shelter_id: str, sku: str) -> tuple[dict, int]:
     key = {"PK": session_pk(sid), "SK": f"NEED#{shelter_id}#{sku}"}
     item = get_table().get_item(Key=key, ConsistentRead=True).get("Item")
     if item is None:
         raise UnknownItem()
-    return {"shelter_id": shelter_id, "sku": sku, **{name: int(item[name]) for name in QUANTITIES}}
+    need = {"shelter_id": shelter_id, "sku": sku, **{name: int(item[name]) for name in QUANTITIES}}
+    return need, int(item["ttl"])
 
 
 def _transaction(sid: str, current: dict, need: dict, severity: str | None) -> list[dict]:
@@ -90,3 +92,22 @@ def _transaction(sid: str, current: dict, need: dict, severity: str | None) -> l
             }
         },
     ]
+
+
+def _audit(sid: str, current: dict, need: dict, ttl: int, severity: str | None, cause: str | None) -> dict:
+    """Part of the same transaction, so there is exactly one audit row per edit."""
+    place = {name: need[name] for name in ("shelter_id", "sku", "requested_qty", "version")}
+    extra = {name: value for name, value in (("severity", severity), ("cause", cause)) if value}
+    row = {
+        "PK": session_pk(sid),
+        "SK": f"AUDIT#{need['updated_at']}#{need['shelter_id']}-{need['sku']}-v{need['version']}#NEED_SET",
+        "entity_type": "AUDIT",
+        "ttl": ttl,
+        "action": "NEED_SET",
+        "at": need["updated_at"],
+        "previous_qty": current["requested_qty"],
+        "simulated": cause is not None,
+        **place,
+        **extra,
+    }
+    return {"Put": {"TableName": os.environ["TABLE_NAME"], "Item": to_attributes(row)}}

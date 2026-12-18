@@ -77,6 +77,31 @@ export interface Reroute {
   expires_at: string
 }
 
+export interface StormReport {
+  run_id: string
+  unique: number
+  stock: number
+  committed: number
+  out_of_stock: number
+  other: Record<string, number>
+  replays: number
+  replays_ok: number
+  conflict_retries: number
+  p50_ms: number
+  p95_ms: number
+  /** Six checks of the storm, then the four ledger invariants. */
+  invariants: { name: string; ok: boolean; detail: string }[]
+  passed: boolean
+}
+
+export interface LogEvent {
+  id: string
+  at: string
+  kind: string
+  text: string
+  simulated: boolean
+}
+
 export interface Board {
   sid: string
   server_time: string
@@ -88,4 +113,6 @@ export interface Board {
   needs: Need[]
   claims: Claim[]
   reroutes: Reroute[]
+  storm: StormReport | null
+  events: LogEvent[]
 }

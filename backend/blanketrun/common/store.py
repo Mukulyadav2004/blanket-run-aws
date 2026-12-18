@@ -44,6 +44,10 @@ def public_row(item: dict, id_attribute: str | None = None) -> dict:
 
 
 def _plain(value):
+    if isinstance(value, dict):
+        return {name: _plain(inner) for name, inner in value.items()}
+    if isinstance(value, list):
+        return [_plain(inner) for inner in value]
     if isinstance(value, Decimal):
         return int(value) if value == value.to_integral_value() else float(value)
     return value
@@ -78,5 +82,16 @@ def load_session(table, sid: str) -> list[dict]:
 def write_items(table, items: list[dict]) -> None:
     """BatchWriteItem; boto3's batch_writer resends unprocessed items."""
     with table.batch_writer() as batch:
+        for item in items:
+            batch.put_item(Item=item)
+
+
+def replace_session(table, sid: str, items: list[dict]) -> None:
+    """Put a session back to these items. META is overwritten, never missing, so open pages keep working."""
+    kept = {item["SK"] for item in items}
+    leftovers = [{"PK": old["PK"], "SK": old["SK"]} for old in load_session(table, sid) if old["SK"] not in kept]
+    with table.batch_writer() as batch:
+        for key in leftovers:
+            batch.delete_item(Key=key)
         for item in items:
             batch.put_item(Item=item)

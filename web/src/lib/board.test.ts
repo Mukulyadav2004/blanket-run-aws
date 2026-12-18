@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bestStock, isOpen, isStale, openNeeds } from './board'
+import { bestStock, isOpen, isStale, noShowClaim, openNeeds } from './board'
 import type { Board, Need, Reroute, Shelter } from './types'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -32,4 +32,14 @@ test('a proposal is open until it is answered or runs out', () => {
   expect(isOpen(proposal, NOW)).toBe(true)
   expect(isOpen(proposal, NOW + 1000)).toBe(false)
   expect(isOpen({ ...proposal, status: 'ACCEPTED' }, NOW)).toBe(false)
+})
+
+test('the no-show claim never asks for more than is needed or left, and is marked as simulated', () => {
+  const board = {
+    shelters: [shelter('a', 'NORMAL'), shelter('b', 'CRITICAL')],
+    needs: [need('a', 9), need('b', 4)],
+    stock: [{ hub_id: 'alpha', sku: 'BLANKET_WOOL', available_qty: 3 }],
+  } as Board
+  expect(noShowClaim(board)).toMatchObject({ shelter_id: 'b', qty: 3, simulated: true })
+  expect(noShowClaim({ ...board, stock: [] })).toBeNull()
 })

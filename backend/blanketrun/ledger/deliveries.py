@@ -15,6 +15,7 @@ CLAIM_FIELDS = (
     "status",
     "created_at",
     "lease_expires_at",
+    "picked_up_at",
     "delivery_due_at",
     "delivered_at",
     "rerouted_from",
@@ -31,16 +32,26 @@ def get_claim(sid: str, claim_id: str) -> dict:
 def pickup(sid: str, claim_id: str, delivery_lease_s: int) -> dict:
     """CLAIMED -> PICKED_UP. The stock leaves the hub."""
     claim = get_claim(sid, claim_id)
-    changes = {"status": "PICKED_UP", "delivery_due_at": iso(utc_now() + timedelta(seconds=delivery_lease_s))}
+    now = utc_now()
+    changes = {
+        "status": "PICKED_UP",
+        "picked_up_at": iso(now),
+        "delivery_due_at": iso(now + timedelta(seconds=delivery_lease_s)),
+    }
     try:
         transact(
             [
                 update_claim(
                     sid,
                     claim_id,
-                    "SET #status = :status, delivery_due_at = :due",
+                    "SET #status = :status, picked_up_at = :at, delivery_due_at = :due",
                     "#status = :claimed",
-                    {":status": changes["status"], ":due": changes["delivery_due_at"], ":claimed": "CLAIMED"},
+                    {
+                        ":status": changes["status"],
+                        ":at": changes["picked_up_at"],
+                        ":due": changes["delivery_due_at"],
+                        ":claimed": "CLAIMED",
+                    },
                 ),
                 move_quantity(sid, stock_key(claim), claim["qty"], take="reserved_qty", give="in_transit_qty"),
             ]

@@ -17,13 +17,15 @@ export function useAction() {
     async (name: string, work: () => Promise<string | void>, explain: (error: unknown) => string = plainMessage) => {
       setBusy(name)
       setOutcome(null)
+      let result: Outcome | null = null
       try {
         const text = await work()
-        if (text) setOutcome({ text, problem: false })
+        if (text) result = { text, problem: false }
       } catch (error) {
-        setOutcome({ text: explain(error), problem: true })
+        result = { text: explain(error), problem: true }
       } finally {
         await refresh().catch(() => undefined) // the next poll catches up
+        setOutcome(result) // together with the board it talks about
         setBusy(null)
       }
     },

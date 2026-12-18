@@ -8,6 +8,8 @@ export type Change = (need: Need) => Omit<NeedEdit, 'expected_version'>
 
 /** "We have enough." Anything still on the way becomes surplus, and volunteers are asked to take it elsewhere. */
 export const needMet: Change = (need) => ({ requested_qty: need.delivered_qty })
+/** The judge console's version of "Need met": help came from outside. */
+export const vanArrived: Change = (need) => ({ ...needMet(need), cause: 'municipal_van' })
 export const needMore =
   (extra: number): Change =>
   (need) => ({ requested_qty: Math.min(MOST_REQUESTED, need.requested_qty + extra) })

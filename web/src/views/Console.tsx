@@ -1,16 +1,27 @@
-import { Panel } from '../components/ui'
-import { useSession } from '../lib/session'
-import { amount, hubName } from '../lib/words'
+import { AbandonedPickup, MunicipalVan, Settings } from '../components/Simulations'
+import { EventLog } from '../components/EventLog'
+import { StormPanel } from '../components/StormPanel'
+import { HubStock } from '../components/HubStock'
 
 export function Console() {
-  const { board } = useSession()
   return (
-    <Panel title="Stock at the hubs">
-      {board.stock.map((s) => (
-        <p key={s.hub_id + s.sku}>
-          {hubName(board, s.hub_id)}: {amount(s.available_qty, s.sku)} free
-        </p>
-      ))}
-    </Panel>
+    <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-start md:gap-6">
+      <div className="grid gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold">Judge console</h2>
+          <p className="text-mist">Break things on purpose and watch the numbers stay right. This board is yours alone.</p>
+        </div>
+        <StormPanel />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <AbandonedPickup />
+          <MunicipalVan />
+        </div>
+        <Settings />
+      </div>
+      <div className="grid gap-4">
+        <EventLog />
+        <HubStock />
+      </div>
+    </div>
   )
 }
