@@ -3,7 +3,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import boto3
@@ -109,8 +109,8 @@ def test_stream_delivers_in_order_survives_rollbacks_and_retries_failures(app):
 def test_lease_timer_fires_at_the_deadline_once_per_name():
     fired = []
     called = threading.Event()
-    timers = LeaseTimers(lambda event: (fired.append((event, datetime.now(timezone.utc))), called.set()))
-    deadline = iso(datetime.now(timezone.utc) + timedelta(seconds=2))
+    timers = LeaseTimers(lambda event: (fired.append((event, datetime.now(UTC))), called.set()))
+    deadline = iso(datetime.now(UTC) + timedelta(seconds=2))
     assert timers.schedule("s-c1", deadline, {"claim_id": "c1"}) is True
     assert timers.schedule("s-c1", deadline, {"claim_id": "again"}) is False
     assert called.wait(10)

@@ -69,7 +69,7 @@ def run_storm(meta: dict, sid: str, unique: int, replays: int, stock: int) -> di
         "out_of_stock": codes.pop("OUT_OF_STOCK", 0),
         "other": dict(codes),
         "replays": len(replayed),
-        "replays_ok": sum(_same_claim(*pair) for pair in zip(repeated, replayed)),
+        "replays_ok": sum(_same_claim(*pair) for pair in zip(repeated, replayed, strict=True)),
         "conflict_retries": sum(outcome.conflicts for outcome in outcomes + replayed),
         "p50_ms": _percentile(latencies, 50),
         "p95_ms": _percentile(latencies, 95),
@@ -185,7 +185,7 @@ def _verify(
     expected = min(stock, unique)
     winner_ids = {winner.result["claim"]["claim_id"] for winner in winners}
     stored_ids = {row["SK"].split("#", 1)[1] for row in claims}
-    replays_ok = sum(_same_claim(*pair) for pair in zip(repeated, replayed))
+    replays_ok = sum(_same_claim(*pair) for pair in zip(repeated, replayed, strict=True))
     claimed = sum(int(row["qty"]) for row in claims if row["status"] == "CLAIMED")
 
     results = [
@@ -201,7 +201,8 @@ def _verify(
         for name, actual, wanted in results
     ]
     for result in check(rows):
-        report.append({"name": f"Ledger invariant {result['invariant']}", "ok": result["ok"], "detail": result["detail"]})
+        name = f"Ledger invariant {result['invariant']}"
+        report.append({"name": name, "ok": result["ok"], "detail": result["detail"]})
     return report
 
 

@@ -15,7 +15,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from blanketrun.common.invariants import check  # noqa: E402
+from blanketrun.common.invariants import check
 
 HUB, SHELTER, SKU = "alpha", "b", "BLANKET_WOOL"
 MAX_TRIES = 10
@@ -52,7 +52,8 @@ async def main() -> int:
         stock, need = find_rows(await board())
         expected = min(args.unique, stock["available_qty"], need["open_qty"])
         keys = {number: str(uuid.uuid4()) for number in range(1, args.unique + 1)}
-        responses = dict(zip(keys, await asyncio.gather(*(claim(*item) for item in keys.items()))))
+        answers = await asyncio.gather(*(claim(*item) for item in keys.items()))
+        responses = dict(zip(keys, answers, strict=True))
         winners = {number: r.json()["claim"]["claim_id"] for number, r in responses.items() if r.status_code == 201}
         outcomes = Counter("COMMITTED" if r.status_code == 201 else code(r) for r in responses.values())
 
@@ -62,7 +63,7 @@ async def main() -> int:
             r.status_code == 201
             and r.headers.get("x-idempotent-replay") == "true"
             and r.json()["claim"]["claim_id"] == winners[number]
-            for number, r in zip(repeated, replays)
+            for number, r in zip(repeated, replays, strict=True)
         )
         after = await board()
 

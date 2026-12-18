@@ -1,11 +1,11 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from blanketrun.common.invariants import check
 from blanketrun.scenarios import pune_coldwave
 
-NOW = datetime(2026, 12, 18, 6, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 18, 6, 0, 0, tzinfo=UTC)
 
 
 @pytest.fixture

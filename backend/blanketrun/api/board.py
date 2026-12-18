@@ -29,7 +29,10 @@ def _without_old_storms(items: list[dict]) -> list[dict]:
     latest = max(filter(is_storm_place, storm_hubs), default=None)
 
     def is_old(item: dict) -> bool:
-        place = item["SK"].split("#")[1] if item["entity_type"] == "HUB" else item.get("hub_id") or item.get("shelter_id")
+        if item["entity_type"] == "HUB":
+            place = item["SK"].split("#")[1]
+        else:
+            place = item.get("hub_id") or item.get("shelter_id")
         return place is not None and is_storm_place(place) and place != latest
 
     return [item for item in items if not is_old(item)]

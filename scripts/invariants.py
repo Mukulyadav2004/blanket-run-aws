@@ -16,8 +16,8 @@ import boto3
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from blanketrun.common.invariants import check  # noqa: E402
-from blanketrun.common.store import load_session  # noqa: E402
+from blanketrun.common.invariants import check
+from blanketrun.common.store import load_session
 
 REGION = "ap-south-1"
 STACK = "BlanketRunStack"

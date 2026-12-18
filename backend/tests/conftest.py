@@ -17,15 +17,15 @@ os.environ.update(
 )
 os.environ.pop("AWS_PROFILE", None)
 
-import moto  # noqa: E402, F401  (imported first, so that it patches every boto3 client)
-import pytest  # noqa: E402
-from moto import mock_aws  # noqa: E402
+import moto  # noqa: F401  (imported first, so that it patches every boto3 client)
+import pytest
+from moto import mock_aws
 
-from blanketrun.common.store import get_table, load_session, write_items  # noqa: E402
-from blanketrun.common.timefmt import utc_now  # noqa: E402
-from blanketrun.common.topology import IDEMPOTENCY_TABLE, MAIN_TABLE  # noqa: E402
-from blanketrun.local.dynamodb import create_table  # noqa: E402
-from blanketrun.scenarios import pune_coldwave  # noqa: E402
+from blanketrun.common.store import get_table, load_session, write_items
+from blanketrun.common.timefmt import utc_now
+from blanketrun.common.topology import IDEMPOTENCY_TABLE, MAIN_TABLE
+from blanketrun.local.dynamodb import create_table
+from blanketrun.scenarios import pune_coldwave
 
 SID = "abcd1234"
 

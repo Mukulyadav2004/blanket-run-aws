@@ -3,7 +3,7 @@
 import logging
 import threading
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class LeaseTimers:
 
         A name can be used once, like a Step Functions execution name. Return False if it is taken.
         """
-        delay = (datetime.fromisoformat(deadline) - datetime.now(timezone.utc)).total_seconds()
+        delay = (datetime.fromisoformat(deadline) - datetime.now(UTC)).total_seconds()
         timer = threading.Timer(max(0.0, delay), self._fire, args=(name, event))
         timer.daemon = True
         with self._lock:

@@ -10,7 +10,16 @@ from blanketrun.common.store import get_client, get_table
 from blanketrun.ledger import tx
 from blanketrun.ledger.claims import commit_claim
 from blanketrun.ledger.deliveries import deliver, pickup
-from blanketrun.ledger.errors import BadState, ClaimNotFound, Contention, KeyRequired, LeaseExpired, NeedFilled, OutOfStock, UnknownItem
+from blanketrun.ledger.errors import (
+    BadState,
+    ClaimNotFound,
+    Contention,
+    KeyRequired,
+    LeaseExpired,
+    NeedFilled,
+    OutOfStock,
+    UnknownItem,
+)
 
 STOCK = "STOCK#alpha#BLANKET_WOOL"
 
