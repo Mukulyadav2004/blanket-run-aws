@@ -53,3 +53,18 @@ class BadState(LedgerError):
 class StaleVersion(LedgerError):
     code = "STALE_VERSION"
     message = "Someone else updated this need first. Check the latest numbers."
+
+
+class ProposalNotFound(LedgerError):
+    code = "PROPOSAL_NOT_FOUND"
+    message = "There is no such reroute proposal in this session."
+
+
+class ProposalClosed(LedgerError):
+    code = "PROPOSAL_CLOSED"
+    message = "This proposal was already answered, or it has expired."
+
+
+class TargetFilled(LedgerError):
+    code = "TARGET_FILLED"
+    message = "That shelter filled up in the meantime. Looking for another one."

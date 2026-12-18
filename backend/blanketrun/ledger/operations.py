@@ -23,24 +23,32 @@ def need_key(claim: dict) -> str:
     return f"NEED#{claim['shelter_id']}#{claim['sku']}"
 
 
-def move_quantity(sid: str, sk: str, qty: int, *, take: str, give: str) -> dict:
+def move_quantity(
+    sid: str, sk: str, qty: int, *, take: str, give: str, condition: str = "attribute_exists(PK)"
+) -> dict:
     """Move qty between two counters of one stock or need row."""
     return {
         "Update": {
             "TableName": os.environ["TABLE_NAME"],
             "Key": to_attributes({"PK": session_pk(sid), "SK": sk}),
             "UpdateExpression": f"SET {take} = {take} - :q, {give} = {give} + :q",
-            "ConditionExpression": "attribute_exists(PK)",
+            "ConditionExpression": condition,
             "ExpressionAttributeValues": to_attributes({":q": qty}),
+            "ReturnValuesOnConditionCheckFailure": "ALL_OLD",
         }
     }
 
 
 def update_claim(sid: str, claim_id: str, expression: str, condition: str, values: dict) -> dict:
+    return update_row(sid, f"CLAIM#{claim_id}", expression, condition, values)
+
+
+def update_row(sid: str, sk: str, expression: str, condition: str, values: dict) -> dict:
+    """Update a row that has a status. The condition must use #status."""
     return {
         "Update": {
             "TableName": os.environ["TABLE_NAME"],
-            "Key": to_attributes({"PK": session_pk(sid), "SK": f"CLAIM#{claim_id}"}),
+            "Key": to_attributes({"PK": session_pk(sid), "SK": sk}),
             "UpdateExpression": expression,
             "ConditionExpression": condition,
             "ExpressionAttributeNames": {"#status": "status"},

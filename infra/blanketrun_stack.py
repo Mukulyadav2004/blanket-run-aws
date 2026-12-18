@@ -63,6 +63,8 @@ class BlanketRunStack(Stack):
         lease_fn = self._function("LeaseFn", LEASE_HANDLER, memory_mb=256, timeout_s=15)
         table.grant_read_write_data(lease_fn)
         reconciler_fn = self._reconciler(table)
+        # Accepting a reroute whose target filled up looks for another one.
+        self._let_start(http_functions["ApiFn"], reconciler_fn)
         self._stream_router(table, self._lease_workflow(lease_fn), reconciler_fn)
 
         http_api = apigw.HttpApi(
@@ -103,6 +105,11 @@ class BlanketRunStack(Stack):
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
 
+    @staticmethod
+    def _let_start(function: lambda_.Function, reconciler_fn: lambda_.Function) -> None:
+        function.add_environment("RECONCILER_FUNCTION", reconciler_fn.function_name)
+        reconciler_fn.grant_invoke(function)
+
     def _reconciler(self, table: dynamodb.Table) -> lambda_.Function:
         reconciler_fn = self._function("ReconcilerFn", RECONCILER_HANDLER, memory_mb=1024, timeout_s=30)
         table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:PutItem")
@@ -118,8 +125,7 @@ class BlanketRunStack(Stack):
         router_fn = self._function("StreamRouterFn", STREAM_HANDLER, memory_mb=512, timeout_s=30)
         router_fn.add_environment("LEASE_STATE_MACHINE_ARN", lease_workflow.state_machine_arn)
         lease_workflow.grant_start_execution(router_fn)
-        router_fn.add_environment("RECONCILER_FUNCTION", reconciler_fn.function_name)
-        reconciler_fn.grant_invoke(router_fn)
+        self._let_start(router_fn, reconciler_fn)
         dead_letters = sqs.Queue(self, "StreamRouterDlq", retention_period=Duration.days(14), enforce_ssl=True)
         router_fn.add_event_source(
             event_sources.DynamoEventSource(

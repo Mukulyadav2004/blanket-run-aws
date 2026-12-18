@@ -65,6 +65,8 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions/{sid}/claims/{id}/pickup",
         "POST /sessions/{sid}/claims/{id}/deliver",
         "PUT /sessions/{sid}/shelters/{id}/needs/{sku}",
+        "POST /sessions/{sid}/reroutes/{id}/accept",
+        "POST /sessions/{sid}/reroutes/{id}/decline",
         "POST /sessions/{sid}/demo/storm",
         "POST /sessions/{sid}/demo/storm-hub",
     }
@@ -117,3 +119,12 @@ def test_reconciler_retries_twice_then_goes_to_its_dlq(template):
     assert "ReconcilerFn" in json.dumps(config["Properties"]["FunctionName"])
     assert config["Properties"]["MaximumRetryAttempts"] == 2
     assert "ReconcilerDlq" in json.dumps(config["Properties"]["DestinationConfig"]["OnFailure"])
+
+
+def test_api_and_router_can_start_the_reconciler(template):
+    starters = {
+        name[: name.index("Fn") + 2]
+        for name, fn in template.find_resources("AWS::Lambda::Function").items()
+        if "RECONCILER_FUNCTION" in fn["Properties"]["Environment"]["Variables"]
+    }
+    assert starters == {"ApiFn", "StreamRouterFn"}

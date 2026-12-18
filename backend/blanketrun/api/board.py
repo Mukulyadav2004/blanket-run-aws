@@ -1,8 +1,8 @@
 """Turn the raw items of a session into the board response."""
 
 from datetime import datetime
-from decimal import Decimal
 
+from blanketrun.common.store import public_row
 from blanketrun.common.timefmt import iso
 from blanketrun.scenarios import SCENARIOS
 from blanketrun.storm.ids import is_storm_place
@@ -16,12 +16,6 @@ SECTIONS = {
     "CLAIM": ("claims", "claim_id"),
     "REROUTE": ("reroutes", "reroute_id"),
 }
-
-
-def _plain(value):
-    if isinstance(value, Decimal):
-        return int(value) if value == value.to_integral_value() else float(value)
-    return value
 
 
 def _without_old_storms(items: list[dict]) -> list[dict]:
@@ -62,8 +56,5 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
         if section is None:
             continue
         name, id_attr = section
-        row = {k: _plain(v) for k, v in item.items() if k not in ("PK", "SK")}
-        if id_attr:
-            row[id_attr] = item["SK"].split("#", 1)[1]
-        board[name].append(row)
+        board[name].append(public_row(item, id_attr))
     return board

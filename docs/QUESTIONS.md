@@ -8,3 +8,6 @@
 - **T14, no repeat:** a claim whose proposal was declined or expired is not proposed again until the shelter desk edits the need again.
 - **T14, nothing fits:** if no claim fits the surplus, or no shelter can take a claim, the reconciler only logs a warning. A coordinator alert would belong to T24.
 - **T14, overlapping proposals:** quantities of live proposals count as already promised to their target, so two proposals never rely on the same need.
+- **T15, who may answer:** any caller can accept or decline a proposal, and pick up or deliver any claim, because the demo has no login. Should these actions require `X-Actor` to match the claim's volunteer?
+- **T15, need raised again:** if shelter A asks for blankets again while a proposal is open, the proposal stays valid and the volunteer may still accept it, which leaves A open again.
+- **T15, claim already done:** if the claim was delivered, expired or moved before the answer, the proposal becomes SUPERSEDED and the caller gets 409 PROPOSAL_CLOSED.

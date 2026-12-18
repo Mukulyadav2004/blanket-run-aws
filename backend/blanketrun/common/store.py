@@ -1,6 +1,7 @@
 """DynamoDB access for session partitions."""
 
 import os
+from decimal import Decimal
 from functools import lru_cache
 
 import boto3
@@ -32,6 +33,20 @@ def get_client():
 def to_attributes(values: dict) -> dict:
     """Convert plain values to DynamoDB attribute values."""
     return {name: _serializer.serialize(value) for name, value in values.items()}
+
+
+def public_row(item: dict, id_attribute: str | None = None) -> dict:
+    """An item as the API shows it: plain numbers, no keys, and the id from the sort key if asked for."""
+    row = {name: _plain(value) for name, value in item.items() if name not in ("PK", "SK")}
+    if id_attribute:
+        row[id_attribute] = item["SK"].split("#", 1)[1]
+    return row
+
+
+def _plain(value):
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
 
 
 def load_meta(sid: str) -> dict | None:

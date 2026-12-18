@@ -15,6 +15,7 @@ from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, pickup
 from blanketrun.ledger.needs import set_need
+from blanketrun.ledger.reroutes import accept, decline
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
 from blanketrun.storm.ids import is_storm_place
 
@@ -109,6 +110,20 @@ def update_need(sid: str, shelter_id: str, sku: str):
         raise ApiError(400, "INVALID_BODY", f"severity must be one of {', '.join(SEVERITIES)}.")
     session_meta(sid)
     return json_response(200, set_need(sid, shelter_id, sku, requested_qty, expected_version, severity))
+
+
+@app.post("/sessions/<sid>/reroutes/<reroute_id>/accept")
+@tracer.capture_method
+def accept_reroute(sid: str, reroute_id: str):
+    session_meta(sid)
+    return json_response(200, accept(sid, reroute_id))
+
+
+@app.post("/sessions/<sid>/reroutes/<reroute_id>/decline")
+@tracer.capture_method
+def decline_reroute(sid: str, reroute_id: str):
+    session_meta(sid)
+    return json_response(200, decline(sid, reroute_id))
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)

@@ -15,7 +15,13 @@ logger = Logger()
 
 RETRY_AFTER_MS = 250
 # Ledger refusals are 409 unless listed here.
-LEDGER_STATUS = {"CONTENTION": 503, "KEY_REQUIRED": 400, "UNKNOWN_ITEM": 404, "CLAIM_NOT_FOUND": 404}
+LEDGER_STATUS = {
+    "CONTENTION": 503,
+    "KEY_REQUIRED": 400,
+    "UNKNOWN_ITEM": 404,
+    "CLAIM_NOT_FOUND": 404,
+    "PROPOSAL_NOT_FOUND": 404,
+}
 
 
 class ApiError(Exception):

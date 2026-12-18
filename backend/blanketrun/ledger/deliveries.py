@@ -17,6 +17,7 @@ CLAIM_FIELDS = (
     "lease_expires_at",
     "delivery_due_at",
     "delivered_at",
+    "rerouted_from",
     "simulated",
 )
 DELIVERABLE = ("PICKED_UP", "OVERDUE")
