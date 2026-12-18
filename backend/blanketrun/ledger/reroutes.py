@@ -54,25 +54,26 @@ def accept(sid: str, reroute_id: str) -> dict:
             raise _closed(get_proposal(sid, reroute_id)) from None
         if failure.failed(2):  # delivered, expired or moved in the meantime
             _supersede(sid, reroute_id)
+            _reconcile_again(sid, source, sku)  # the surplus may still be there, for another claim
             raise ProposalClosed({"status": "SUPERSEDED"}) from None
         _supersede(sid, reroute_id)
+        _reconcile_again(sid, source, sku)  # for another target, or another claim that fits a smaller surplus
         if failure.failed(0):
-            _look_for_another_target(sid, source, sku)  # a smaller surplus may still fit another claim
             current = failure.current_item(0)
             raise SurplusGone({"open_qty": int(current["open_qty"]["N"])} if current else None) from None
-        _look_for_another_target(sid, source, sku)
         current = failure.current_item(1)
         raise TargetFilled({"open_qty": int(current["open_qty"]["N"])} if current else None) from None
     return {"claim": get_claim(sid, claim_id), "proposal": _public(get_proposal(sid, reroute_id))}
 
 
 def decline(sid: str, reroute_id: str) -> dict:
-    """The volunteer keeps going to the original shelter."""
-    _, now = _open_proposal(sid, reroute_id)
+    """The volunteer keeps going to the original shelter. Somebody else on the way there may be asked instead."""
+    proposal, now = _open_proposal(sid, reroute_id)
     try:
         transact([_answer(sid, reroute_id, "DECLINED", now)])
     except ConditionFailed:
         raise _closed(get_proposal(sid, reroute_id)) from None
+    _reconcile_again(sid, proposal["from_shelter"], proposal["sku"])
     return {"proposal": _public(get_proposal(sid, reroute_id))}
 
 
@@ -118,11 +119,11 @@ def _supersede(sid: str, reroute_id: str) -> None:
         pass  # somebody else closed it first
 
 
-def _look_for_another_target(sid: str, shelter_id: str, sku: str) -> None:
+def _reconcile_again(sid: str, shelter_id: str, sku: str) -> None:
     try:
         ports.start_reconcile({"sid": sid, "shelter_id": shelter_id, "sku": sku})
     except Exception:
-        logger.exception("Could not start the reconciler")  # the volunteer still needs to hear TARGET_FILLED
+        logger.exception("Could not start the reconciler")  # the volunteer still needs an answer
 
 
 def _closed(proposal: dict) -> ProposalClosed:

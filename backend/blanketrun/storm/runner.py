@@ -1,5 +1,6 @@
 """Concurrency storm: many volunteers claim the same small stock at once, through the real ledger code."""
 
+import random
 import threading
 import time
 import uuid
@@ -119,7 +120,8 @@ def _claim_like_a_client(cmd: dict) -> Outcome:
         except Contention as error:
             conflicts += error.conflicts
             if retry < CLIENT_RETRIES:
-                time.sleep(CLIENT_RETRY_DELAY_S)
+                # Not all at the same moment, or the same claims would collide again.
+                time.sleep(CLIENT_RETRY_DELAY_S * random.uniform(0.5, 1.5))
         except LedgerError as error:
             conflicts += error.conflicts
             return outcome(error.code)
