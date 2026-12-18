@@ -1,0 +1,33 @@
+VENV   := $(CURDIR)/.venv
+PYTHON := $(VENV)/bin/python
+CDK    ?= npx --yes aws-cdk@2
+BUILD  := build/core
+
+.PHONY: setup build-lambda test deploy invariants verify
+
+setup:
+	python3.12 -m venv $(VENV)
+	$(PYTHON) -m pip install -r backend/requirements-dev.txt
+
+# aws-xray-sdk pulls in botocore; drop it and its helpers so the runtime's matched boto3/botocore pair is used.
+build-lambda:
+	rm -rf $(BUILD)
+	$(PYTHON) -m pip install --quiet --disable-pip-version-check \
+		--platform manylinux2014_aarch64 --implementation cp --python-version 3.12 \
+		--only-binary=:all: --target $(BUILD) -r backend/requirements.txt
+	rm -rf $(BUILD)/botocore* $(BUILD)/urllib3* $(BUILD)/dateutil $(BUILD)/python_dateutil* $(BUILD)/six*
+	cp -R backend/blanketrun $(BUILD)/blanketrun
+	find $(BUILD) -name __pycache__ -type d -prune -exec rm -rf {} +
+
+test:
+	$(PYTHON) -m pytest backend/tests
+	$(PYTHON) -m pytest infra/tests
+
+deploy: build-lambda
+	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never
+
+invariants:
+	@test -n "$(SID)" || { echo "usage: make invariants SID=<sid>"; exit 2; }
+	@$(PYTHON) scripts/invariants.py --sid "$(SID)"
+
+verify: test

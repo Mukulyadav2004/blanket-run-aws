@@ -1,0 +1,65 @@
+import aws_cdk as cdk
+import pytest
+from aws_cdk.assertions import Match, Template
+
+from blanketrun_stack import BlanketRunStack
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory):
+    # A stand-in asset, so the tests do not need `make build-lambda` first.
+    code = tmp_path_factory.mktemp("core")
+    (code / "placeholder.py").write_text("")
+    stack = BlanketRunStack(cdk.App(), "BlanketRunStack", code_path=str(code))
+    return Template.from_stack(stack)
+
+
+def test_lambdas_are_arm64_python312_with_bounded_timeout(template):
+    functions = template.find_resources("AWS::Lambda::Function")
+    assert functions
+    for fn in functions.values():
+        props = fn["Properties"]
+        assert props["Architectures"] == ["arm64"]
+        assert props["Runtime"] == "python3.12"
+        assert props["Timeout"] <= 60
+
+
+def test_no_reserved_concurrency(template):
+    for fn in template.find_resources("AWS::Lambda::Function").values():
+        assert "ReservedConcurrentExecutions" not in fn["Properties"]
+
+
+def test_main_table_has_stream_and_ttl(template):
+    template.has_resource_properties(
+        "AWS::DynamoDB::Table",
+        {
+            "TableName": "BlanketRunTable",
+            "BillingMode": "PAY_PER_REQUEST",
+            "StreamSpecification": {"StreamViewType": "NEW_AND_OLD_IMAGES"},
+            "TimeToLiveSpecification": {"AttributeName": "ttl", "Enabled": True},
+        },
+    )
+
+
+def test_tables_have_no_gsis(template):
+    tables = template.find_resources("AWS::DynamoDB::Table")
+    assert len(tables) == 2
+    for table in tables.values():
+        assert "GlobalSecondaryIndexes" not in table["Properties"]
+
+
+def test_http_api_routes_and_throttling(template):
+    routes = template.find_resources("AWS::ApiGatewayV2::Route").values()
+    assert {r["Properties"]["RouteKey"] for r in routes} == {
+        "POST /sessions",
+        "GET /sessions/{sid}/board",
+    }
+    template.has_resource_properties(
+        "AWS::ApiGatewayV2::Stage",
+        {
+            "StageName": "$default",
+            "DefaultRouteSettings": Match.object_like(
+                {"ThrottlingRateLimit": 20, "ThrottlingBurstLimit": 40}
+            ),
+        },
+    )
