@@ -8,12 +8,12 @@ from moto.core.botocore_stubber import BotocoreStubber
 
 from blanketrun.common.topology import IDEMPOTENCY_TABLE, MAIN_TABLE, TableDef
 
-_lock = threading.RLock()
+aws_lock = threading.RLock()  # hold it to make several AWS calls without others in between
 _original_call = BotocoreStubber.__call__
 
 
 def _serialized_call(self, *args, **kwargs):
-    with _lock:
+    with aws_lock:
         return _original_call(self, *args, **kwargs)
 
 

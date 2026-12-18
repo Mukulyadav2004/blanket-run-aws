@@ -7,6 +7,7 @@ from collections.abc import Callable
 import boto3
 
 from blanketrun.common.topology import STREAM_BATCH_SIZE, STREAM_ENTITY_TYPES, STREAM_RETRIES
+from blanketrun.local.dynamodb import aws_lock
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +25,14 @@ class StreamPoller:
         self._thread = threading.Thread(target=self._run, name="stream-poller", daemon=True)
 
     def start(self) -> None:
+        self.connect()
+        self._thread.start()
+
+    def connect(self) -> None:
         self._client = boto3.client("dynamodbstreams")
         self._arn = boto3.client("dynamodb").describe_table(TableName=self._table_name)["Table"]["LatestStreamArn"]
         [shard] = self._client.describe_stream(StreamArn=self._arn)["StreamDescription"]["Shards"]
         self._shard_id = shard["ShardId"]
-        self._thread.start()
 
     def stop(self) -> None:
         self._stopping.set()
@@ -49,8 +53,11 @@ class StreamPoller:
             if self._position
             else {"ShardIteratorType": "TRIM_HORIZON"}
         )
-        iterator = self._client.get_shard_iterator(StreamArn=self._arn, ShardId=self._shard_id, **start)
-        return self._client.get_records(ShardIterator=iterator["ShardIterator"], Limit=STREAM_BATCH_SIZE)["Records"]
+        # In one go: a transaction that failed in between would leave its discarded writes in the iterator.
+        with aws_lock:
+            iterator = self._client.get_shard_iterator(StreamArn=self._arn, ShardId=self._shard_id, **start)
+            page = self._client.get_records(ShardIterator=iterator["ShardIterator"], Limit=STREAM_BATCH_SIZE)
+        return page["Records"]
 
     def _deliver_batch(self) -> bool:
         """Hand one batch to the handler. Return True if more records may be ready now."""

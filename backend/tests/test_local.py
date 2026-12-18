@@ -110,6 +110,36 @@ def test_stream_delivers_in_order_survives_rollbacks_and_retries_failures(app):
     assert seen == ["A", "B", "LAST"]
 
 
+def test_stream_never_shows_a_write_that_was_rolled_back(app):
+    """A transaction fails between the poller's two calls. Its first write must not be delivered."""
+    client = boto3.client("dynamodb")
+
+    def put(sk, **extra):
+        item = {"PK": {"S": "SESS#x"}, "SK": {"S": sk}, "entity_type": {"S": "CLAIM"}}
+        return {"Put": {"TableName": MAIN_TABLE.name, "Item": item, **extra}}
+
+    def fail():
+        with pytest.raises(client.exceptions.TransactionCanceledException):
+            client.transact_write_items(
+                TransactItems=[put("PHANTOM"), put("REAL", ConditionExpression="attribute_not_exists(PK)")]
+            )
+
+    client.transact_write_items(TransactItems=[put("REAL")])
+    poller = StreamPoller(MAIN_TABLE.name, lambda event: None)
+    poller.connect()
+    get_records, failing = poller._client.get_records, threading.Thread(target=fail)
+
+    def fail_first(**kwargs):
+        failing.start()
+        failing.join(0.5)  # it can only finish in time if the poller left a gap
+        return get_records(**kwargs)
+
+    poller._client.get_records = fail_first
+    records = poller._read()
+    failing.join(10)
+    assert [record["dynamodb"]["NewImage"]["SK"]["S"] for record in records] == ["REAL"]
+
+
 def lease_input(seconds):
     return {"sid": "s", "claim_id": "c1", "lease_expires_at": iso(datetime.now(UTC) + timedelta(seconds=seconds))}
 

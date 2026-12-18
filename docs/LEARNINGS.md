@@ -12,6 +12,7 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 | Storm, 45 claims + 5 replays on 10 blankets | 10 committed, 35 out of stock, 5 of 5 replays OK, invariants PASS |
 | `make storm-http`, 45 claims + 5 replays on 10 blankets | 10 committed, 35 out of stock, 5 of 5 replays OK, invariants PASS |
 | "Need met" at shelter A while 15 blankets are on the way | `surplus_qty` 15; the same version again gives 409 `STALE_VERSION`; invariants PASS |
+| H3: a 60 s lease on an abandoned claim, next to a storm | Claim `EXPIRED` and stock back at the deadline; a claim picked up in time kept its stock; late pickup gives 409 `LEASE_EXPIRED`; one lease per claim; invariants PASS |
 
 ## What the local storm does not prove
 
@@ -22,7 +23,7 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 
 ## Library behaviour worth knowing
 
-- moto undoes a cancelled transaction by restoring a copy of the whole table. With threads, that erases commits made in between, so local mode puts one lock around every AWS call. It also makes stream iterators stale, so the poller asks for a new one each time.
+- moto undoes a cancelled transaction by restoring a copy of the whole table. With threads, that erases commits made in between, so local mode puts one lock around every AWS call. It also leaves the discarded writes in existing stream iterators. The poller therefore asks for a new iterator each time and reads from it under the same lock; otherwise it saw claims that never existed.
 - Powertools marks an idempotency layer as configured before its settings are in place. With many threads, the first calls could use the wrong key, so `ledger/claims.py` configures it at import.
 - Powertools' `raise_on_no_idempotency_key` only fires when every part of a multi-part key is missing. The ledger therefore checks for the `Idempotency-Key` itself.
 
