@@ -50,7 +50,7 @@ export function Tabs({ stretch = false }: { stretch?: boolean }) {
             type="button"
             aria-current={current ? 'page' : undefined}
             onClick={() => setActor(lastUsed[view])}
-            className={`min-h-12 rounded-[10px] px-3 font-semibold ${stretch ? 'flex-1' : ''} ${
+            className={`min-h-12 rounded-[10px] font-semibold whitespace-nowrap ${stretch ? 'flex-auto px-2' : 'px-3'} ${
               current ? 'bg-rise text-paper' : 'text-mist hover:text-paper'
             }`}
           >
