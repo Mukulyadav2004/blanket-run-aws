@@ -9,6 +9,8 @@ Built for the WeMakeDevs x AWS Winter Hacks (Dec 17–20, 2026).
 - Claude Code (Anthropic): implementation, from the project's build spec.
 - Claude: spec review.
 
+Work is tracked in docs/TASKS.md; Block B (T04–T09) was built before the file was added to the repo.
+
 ## Honest limits
 
 - Local mode runs one DynamoDB call at a time, so it never produces a real `TransactionConflict`. The unit tests inject conflicts to cover the retries; only the deployed storm shows real contention.

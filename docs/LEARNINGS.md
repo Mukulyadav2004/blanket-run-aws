@@ -25,3 +25,11 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 - moto undoes a cancelled transaction by restoring a copy of the whole table. With threads, that erases commits made in between, so local mode puts one lock around every AWS call. It also makes stream iterators stale, so the poller asks for a new one each time.
 - Powertools marks an idempotency layer as configured before its settings are in place. With many threads, the first calls could use the wrong key, so `ledger/claims.py` configures it at import.
 - Powertools' `raise_on_no_idempotency_key` only fires when every part of a multi-part key is missing. The ledger therefore checks for the `Idempotency-Key` itself.
+
+## Design decisions (Fri 18 Dec)
+
+- A version condition on a stock counter serializes all claims: 45 simultaneous claims with the same version let exactly one through. The counter guard alone is enough; version checks stay on the shelter-need edit.
+- DynamoDB ConditionExpressions have no arithmetic, so open_qty is maintained in the same transaction and compared directly.
+- Free-plan accounts cannot use Bedrock cross-Region inference; Nova reaches Mumbai only via APAC/global profiles, so Bedrock runs in-Region in us-east-1.
+- New accounts have reduced Lambda concurrency, so the 45-way storm runs as threads inside one Lambda; the HTTP storm is capped at 8 in flight.
+- DynamoDB TTL deletes asynchronously (typically within days), so leases use a Step Functions Wait to the exact deadline.
