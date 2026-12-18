@@ -10,14 +10,15 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 | `make invariants` on a fresh session | PASS ×4 |
 | Claim, then the same request again | 201, then the same 201 with `X-Idempotent-Replay: true` |
 | Storm, 45 claims + 5 replays on 10 blankets | 10 committed, 35 out of stock, 5 of 5 replays OK, invariants PASS |
-| `make storm-http`, 45 claims + 5 replays on 25 blankets | 25 committed, 20 out of stock, 5 of 5 replays OK, invariants PASS |
+| `make storm-http`, 45 claims + 5 replays on 10 blankets | 10 committed, 35 out of stock, 5 of 5 replays OK, invariants PASS |
+| "Need met" at shelter A while 15 blankets are on the way | `surplus_qty` 15; the same version again gives 409 `STALE_VERSION`; invariants PASS |
 
 ## What the local storm does not prove
 
 - Local mode runs DynamoDB calls one at a time, so `conflict_retries` is always 0 there. Retries and `CONTENTION` are covered only by unit tests that inject `TransactionConflict`.
 - Local p50/p95 measure moto and its lock, not DynamoDB. Do not quote them.
 - Route throttling, IAM permissions and the Lambda package running on arm64 are untested until the first deploy.
-- API Gateway gives up after 30 seconds, although StormFn may run for 60. Check how long a real storm takes.
+- API Gateway gives up after 30 seconds, so StormFn stops at 28. Check that a real storm, with real conflicts, finishes well before that.
 
 ## Library behaviour worth knowing
 

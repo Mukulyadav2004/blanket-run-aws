@@ -20,3 +20,8 @@
 ## Loop rule (replaces the HUMAN-row rule)
 
 - HUMAN rows are deferred: there is no AWS account yet. Skip them and continue. At each HUMAN row, run the same check against `make local` and note the result in `docs/LEARNINGS.md`.
+
+## When docs/TASKS.md is added
+
+- Change the Claude Code line in the README to: "implementation, tracked in `docs/TASKS.md` from T07 onward; the Block B commits predate it."
+- Compare T04-T09 with what is built, and tick only what meets its DoD.

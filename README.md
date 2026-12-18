@@ -6,7 +6,7 @@ Built for the WeMakeDevs x AWS Winter Hacks (Dec 17–20, 2026).
 
 ## AI tools used
 
-- Claude Code (Anthropic): implementation, from `docs/TASKS.md`.
+- Claude Code (Anthropic): implementation, from the project's build spec.
 - Claude: spec review.
 
 ## Honest limits
