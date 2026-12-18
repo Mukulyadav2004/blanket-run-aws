@@ -33,7 +33,7 @@ Each task is self-contained: files + definition of done (DoD).
 - [ ] HUMAN H3 live 60 s lease expiry, Step Functions graph screenshot.
 
 ## Block D: reroutes
-- [ ] T13 Scorer (pure): haversine, 10 km cutoff, CRITICAL x2, Code Frost x1.5, stale x0.5, greedy excess selection. Needs: T12.
+- [x] T13 Scorer (pure): haversine, 10 km cutoff, CRITICAL x2, Code Frost x1.5, stale x0.5, greedy excess selection. Needs: T12.
 - [ ] T14 ReconcilerFn deterministic: consistent query, surplus, excess claims, candidates, deterministic proposal id, attribute_not_exists put, async retries + DLQ. Needs: T13.
 - [ ] T15 Accept/decline: 4-item transaction, TARGET_FILLED re-invokes reconciler, expired proposal refused. Needs: T14.
 - [ ] T16 wording.py: Strands + 10 s deadline + guards + template fallback, AI asset, IAM by bedrockMode, SSM kill switch, session AI toggle; fake-agent tests. Needs: T15.

@@ -14,6 +14,7 @@ Work is tracked in docs/TASKS.md; Block B (T04–T09) was built before the file 
 ## Honest limits
 
 - Local mode runs one DynamoDB call at a time, so it never produces a real `TransactionConflict`. The unit tests inject conflicts to cover the retries; only the deployed storm shows real contention.
+- A volunteer's position is not tracked. Reroute distances are measured from the hub, so a detour is an estimate.
 - The storm over HTTP sends at most 8 requests at once, because a new AWS account can run only a few Lambdas at the same time.
 
 ## Setup
