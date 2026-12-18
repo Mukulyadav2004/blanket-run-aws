@@ -102,6 +102,19 @@ export interface LogEvent {
   simulated: boolean
 }
 
+/** A count, and how much of it came from the judge console. */
+export interface Figure {
+  total: number
+  simulated: number
+}
+
+export interface Tally {
+  delivered: Figure
+  oversells_refused: Figure
+  returned: Figure
+  reroutes_accepted: Figure
+}
+
 export interface Board {
   sid: string
   server_time: string
@@ -115,4 +128,5 @@ export interface Board {
   reroutes: Reroute[]
   storm: StormReport | null
   events: LogEvent[]
+  tally: Tally
 }

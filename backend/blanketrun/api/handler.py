@@ -11,10 +11,11 @@ from blanketrun.api.errors import ApiError, install_error_handlers, json_respons
 from blanketrun.api.events import MUNICIPAL_VAN
 from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
-from blanketrun.common.store import get_table, load_session, replace_session, set_ai_enabled, write_items
+from blanketrun.common.store import count_refused, get_table, load_session, replace_session, set_ai_enabled, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
 from blanketrun.ledger.deliveries import deliver, get_claim, pickup
+from blanketrun.ledger.errors import OutOfStock
 from blanketrun.ledger.needs import set_need
 from blanketrun.ledger.reroutes import accept, decline, get_proposal
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
@@ -67,22 +68,33 @@ def create_claim(sid: str):
         "qty": int_field(body, "qty", 1, MAX_CLAIM_QTY),
     }
     meta = session_meta(sid)
-    result = commit_claim(
-        {
-            "sid": sid,
-            "actor": actor,
-            "idem_key": app.current_event.headers.get("idempotency-key"),
-            "body": claim_body,
-            "pickup_lease_s": int(meta["pickup_lease_s"]),
-            "ttl": int(meta["ttl"]),
-            "simulated": is_storm_place(claim_body["hub_id"]) or body.get("simulated") is True,
-        }
-    )
+    simulated = is_storm_place(claim_body["hub_id"]) or body.get("simulated") is True
+    cmd = {
+        "sid": sid,
+        "actor": actor,
+        "idem_key": app.current_event.headers.get("idempotency-key"),
+        "body": claim_body,
+        "pickup_lease_s": int(meta["pickup_lease_s"]),
+        "ttl": int(meta["ttl"]),
+        "simulated": simulated,
+    }
+    try:
+        result = commit_claim(cmd)
+    except OutOfStock:
+        _count_refused(sid, simulated)
+        raise
     return json_response(
         201,
         {"claim": result["claim"], "lease_expires_at": result["lease_expires_at"]},
         headers={"X-Idempotent-Replay": "true"} if result.get("replayed") else None,
     )
+
+
+def _count_refused(sid: str, simulated: bool) -> None:
+    try:
+        count_refused(sid, 1, simulated)
+    except Exception:
+        logger.exception("Could not count the refusal")  # the volunteer still needs to hear OUT_OF_STOCK
 
 
 @app.post("/sessions/<sid>/claims/<claim_id>/pickup")

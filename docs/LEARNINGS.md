@@ -35,3 +35,9 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 - Free-plan accounts cannot use Bedrock cross-Region inference; Nova reaches Mumbai only via APAC/global profiles, so Bedrock runs in-Region in us-east-1.
 - New accounts have reduced Lambda concurrency, so the 45-way storm runs as threads inside one Lambda; the HTTP storm is capped at 8 in flight.
 - DynamoDB TTL deletes asynchronously (typically within days), so leases use a Step Functions Wait to the exact deadline.
+
+## Web app, checked against `make local` (Fri 18 Dec)
+
+- `npm run screenshots` (in `web/`, with `make local` and `make web` running) opens every view at 390 px and 1280 px, plays the whole story from a fresh session with one click, and fails on a console error, a sideways scroll or a story that does not finish. It passed. The story takes about 1:45, of which one minute is the real pickup lease.
+- The storm's latency figures in local mode say nothing about AWS: local mode runs one AWS call at a time.
+- H5 (Amplify deploy and stranger test) is deferred. The views have been checked only in Chromium, not on a real phone.

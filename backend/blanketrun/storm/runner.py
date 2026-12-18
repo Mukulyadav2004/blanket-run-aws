@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from aws_lambda_powertools import Logger
 
 from blanketrun.common.invariants import check
-from blanketrun.common.store import get_table, load_session, session_pk, write_items
+from blanketrun.common.store import count_refused, get_table, load_session, session_pk, write_items
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger.claims import commit_claim
 from blanketrun.ledger.errors import Contention, LedgerError
@@ -87,6 +87,7 @@ def run_storm(meta: dict, sid: str, unique: int, replays: int, stock: int) -> di
             }
         ],
     )
+    count_refused(sid, report["out_of_stock"], simulated=True)
     return report
 
 

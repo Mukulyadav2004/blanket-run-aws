@@ -45,7 +45,7 @@ Each task is self-contained: files + definition of done (DoD).
 - [x] T19 Shelter desk view: need edit, Need met, Critical, stale tag. Needs: T17.
 - [x] T20 Judge console: storm + invariant ticks, abandoned pickup, Municipal van arrived, AI toggle, reset, event log, SIMULATED badges. Needs: T18, T19.
 - [x] T21 "Play the whole story": storm -> abandoned pickup -> van -> accept, captions, own session. Needs: T20.
-- [ ] T22 Outcome tally from real data: delivered, oversells refused (META counter), returned by leases, reroutes accepted. Needs: T20.
+- [x] T22 Outcome tally from real data: delivered, oversells refused (META counter), returned by leases, reroutes accepted. Needs: T20.
 - [ ] HUMAN H5 Amplify deploy + stranger test.
 
 ## Block F: reach (cut order if late: T26, T25, T24, T23)

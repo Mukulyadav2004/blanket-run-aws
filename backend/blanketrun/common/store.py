@@ -67,6 +67,18 @@ def set_ai_enabled(sid: str, enabled: bool) -> None:
     )
 
 
+def count_refused(sid: str, number: int, simulated: bool) -> None:
+    """Count claims that were refused because the stock was gone. The total is shown on the board."""
+    if number:
+        get_table().update_item(
+            Key={"PK": session_pk(sid), "SK": "META"},
+            UpdateExpression="ADD #counter :number",
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeNames={"#counter": "refused_simulated" if simulated else "refused"},
+            ExpressionAttributeValues={":number": number},
+        )
+
+
 def load_session(table, sid: str) -> list[dict]:
     """Return every item of a session, strongly consistent."""
     query = {"KeyConditionExpression": Key("PK").eq(session_pk(sid)), "ConsistentRead": True}

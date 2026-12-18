@@ -1,4 +1,4 @@
-"""The event log, the reset route and the simulated triggers of the judge console."""
+"""The event log, the tally, the reset route and the simulated triggers of the judge console."""
 
 import json
 
@@ -133,3 +133,49 @@ def test_reset_puts_the_same_session_back_to_the_start(local, sid):
 
 def test_reset_of_an_unknown_session_is_404(local):
     assert call(local, "POST", "/sessions/nope0000/demo/reset")[0] == 404
+
+
+def tally(local, sid):
+    return call(local, "GET", f"/sessions/{sid}/board")[1]["tally"]
+
+
+def test_tally_starts_at_zero(local, sid):
+    zero = {"total": 0, "simulated": 0}
+    assert tally(local, sid) == {
+        name: zero for name in ("delivered", "oversells_refused", "returned", "reroutes_accepted")
+    }
+
+
+def test_tally_counts_what_happened_and_says_what_was_simulated(local, sid):
+    call(local, "POST", f"/sessions/{sid}/demo/storm", {"unique": 5, "stock": 2, "replays": 1})
+    body = {"hub_id": "alpha", "shelter_id": "b", "sku": SKU, "qty": 26}  # one more than there are
+    for key in ("k1", "k2"):
+        headers = {"Idempotency-Key": key}
+        status, answer = call(local, "POST", f"/sessions/{sid}/claims", body, "vol:sana", **headers)
+        assert (status, answer["code"]) == (409, "OUT_OF_STOCK")
+    expire_pickup(sid, claim(local, sid, qty=5, simulated=True)["claim_id"])
+    expire_pickup(sid, claim(local, sid, qty=2, actor="vol:sana")["claim_id"])
+    call(local, "PUT", f"/sessions/{sid}/shelters/a/needs/{SKU}", {"requested_qty": 0})
+    reconcile(sid, "a", SKU)
+    [proposal] = call(local, "GET", f"/sessions/{sid}/board")[1]["reroutes"]
+    call(local, "POST", f"/sessions/{sid}/reroutes/{proposal['reroute_id']}/accept", actor="vol:maya")
+    call(local, "POST", f"/sessions/{sid}/claims/seed-maya/deliver", actor="vol:maya")
+
+    assert tally(local, sid) == {
+        "delivered": {"total": 15, "simulated": 0},
+        "oversells_refused": {"total": 5, "simulated": 3},
+        "returned": {"total": 7, "simulated": 5},
+        "reroutes_accepted": {"total": 1, "simulated": 0},
+    }
+    call(local, "POST", f"/sessions/{sid}/demo/reset")
+    assert tally(local, sid)["oversells_refused"]["total"] == 0
+
+
+def test_a_refusal_that_cannot_be_counted_is_still_a_refusal(local, sid, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("no table")
+
+    monkeypatch.setattr("blanketrun.api.handler.count_refused", broken)
+    body = {"hub_id": "alpha", "shelter_id": "b", "sku": SKU, "qty": 26}
+    status, answer = call(local, "POST", f"/sessions/{sid}/claims", body, "vol:sana", **{"Idempotency-Key": "k"})
+    assert (status, answer["code"]) == (409, "OUT_OF_STOCK")

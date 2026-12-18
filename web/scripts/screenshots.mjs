@@ -56,11 +56,12 @@ async function views(browser, size) {
 }
 
 /** One tap on a fresh session, and nothing else. */
-async function story(browser, size) {
+async function story(browser, size, stormIsOver) {
   const page = await open(browser, size, 'vol:maya')
   const bar = page.getByRole('region', { name: 'The story' })
   await page.getByRole('button', { name: 'Play the whole story' }).click()
   await bar.getByText('Rohit claims').waitFor({ timeout: 40_000 })
+  stormIsOver()
   await shoot(page, 'story-step-2', false)
   await bar.getByText('gets one question').waitFor({ timeout: 150_000 })
   await shoot(page, 'story-step-4', false)
@@ -74,10 +75,14 @@ async function story(browser, size) {
 
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch()
-const jobs = SIZES.flatMap((size) => [views(browser, size), story(browser, size)])
-for (const result of await Promise.allSettled(jobs)) {
-  if (result.status === 'rejected') problems.push(String(result.reason))
+const note = (reason) => problems.push(String(reason))
+for (const size of SIZES) await views(browser, size).catch(note)
+// The stories overlap to save time, but their storms do not, because the page shows how fast a storm was.
+const stories = []
+for (const size of SIZES) {
+  await new Promise((stormIsOver) => stories.push(story(browser, size, stormIsOver).catch(note).finally(stormIsOver)))
 }
+await Promise.all(stories)
 await browser.close()
 console.log(problems.length ? problems.join('\n') : `All good. Screenshots are in ${OUT}`)
 process.exitCode = problems.length ? 1 : 0

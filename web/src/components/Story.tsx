@@ -88,7 +88,8 @@ export function Story() {
               ))}
             </span>
             <span className="text-sm text-mist">
-              Step {caption.step} of {STEPS}: {CHAPTERS[caption.step - 1]}
+              Step {caption.step} of {STEPS}
+              <span className="hidden sm:inline">: {CHAPTERS[caption.step - 1]}</span>
             </span>
           </div>
           <p className="text-lg leading-snug font-semibold" role={phase === 'failed' ? 'alert' : 'status'}>
