@@ -3,8 +3,11 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import boto3
 import pytest
+from botocore.exceptions import ClientError
 from pydantic import ValidationError
 
 from blanketrun.ledger.needs import set_need
@@ -144,6 +147,24 @@ def test_the_model_is_never_called_when_ai_is_off(model, reasons, monkeypatch):
     assert plan().source == FALLBACK
     assert len(reasons) == 4
     assert model.prompts == []
+
+
+def test_the_kill_switch_is_on_until_the_operator_creates_it_and_off_when_unreadable(tables, monkeypatch):
+    name, ssm = "/blanketrun/ai_enabled", boto3.client("ssm")
+    monkeypatch.setenv("AI_PARAMETER", name)
+
+    def allowed():
+        wording.parameters.clear_caches()
+        return wording._kill_switch_allows()
+
+    assert allowed() is True  # right after the first deploy
+    for value in ("false", "true"):
+        ssm.put_parameter(Name=name, Value=value, Type="String", Overwrite=True)
+        assert allowed() is (value == "true")
+    ssm.delete_parameter(Name=name)
+    denied = ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetParameter")
+    monkeypatch.setattr(wording.parameters.SSMProvider, "_get", Mock(side_effect=denied))
+    assert allowed() is False
 
 
 def test_the_real_agent_can_be_built(monkeypatch):

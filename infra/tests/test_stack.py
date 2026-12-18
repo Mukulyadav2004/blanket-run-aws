@@ -180,8 +180,46 @@ def test_only_the_reconciler_may_call_only_the_chosen_model(tmp_path, mode, regi
     )
 
 
-def test_ai_kill_switch(template):
-    template.has_resource_properties("AWS::SSM::Parameter", {"Name": "/blanketrun/ai_enabled", "Value": "true"})
+def test_a_deploy_never_touches_the_ai_kill_switch(template):
+    template.resource_count_is("AWS::SSM::Parameter", 0)
+    assert functions_allowed_to(template, "ssm:GetParameter") == {"ReconcilerFn"}
+    assert functions_allowed_to(template, ":parameter/blanketrun/ai_enabled") == {"ReconcilerFn"}
+
+
+@pytest.mark.parametrize(
+    ("context", "available"),
+    [
+        ({}, "true"),
+        ({"aiAvailable": "true"}, "true"),
+        ({"aiAvailable": "false"}, "false"),
+        ({"aiAvailable": False}, "false"),
+    ],
+)
+def test_ai_can_be_left_out_at_deploy_time(tmp_path, context, available):
+    synth(tmp_path, **context).has_resource_properties(
+        "AWS::Lambda::Function",
+        {
+            "Handler": "blanketrun.reroute.handler.handler",
+            "Environment": {"Variables": Match.object_like({"AI_AVAILABLE": available})},
+        },
+    )
+
+
+def test_a_typo_in_ai_available_is_reported(tmp_path):
+    with pytest.raises(ValueError, match="aiAvailable"):
+        synth(tmp_path, aiAvailable="flase")
+
+
+def test_the_web_app_may_call_the_api(template, tmp_path):
+    def cors(of):
+        [api] = of.find_resources("AWS::ApiGatewayV2::Api").values()
+        return api["Properties"]["CorsConfiguration"]
+
+    assert cors(template)["AllowOrigins"] == ["http://localhost:5173"]
+    assert cors(template)["MaxAge"] == 600
+    assert set(cors(template)["AllowMethods"]) == {"GET", "POST", "PUT"}
+    deployed = cors(synth(tmp_path, webOrigin="https://main.abc.amplifyapp.com/"))
+    assert deployed["AllowOrigins"] == ["http://localhost:5173", "https://main.abc.amplifyapp.com"]
 
 
 def synth(tmp_path, **context):

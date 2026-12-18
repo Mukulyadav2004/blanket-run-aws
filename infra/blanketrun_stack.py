@@ -2,7 +2,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from aws_cdk import CfnOutput, Duration, Expiration, RemovalPolicy, Stack
+from aws_cdk import ArnFormat, CfnOutput, Duration, Expiration, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_appsync as appsync
 from aws_cdk import aws_dynamodb as dynamodb
@@ -16,7 +16,6 @@ from aws_cdk import aws_scheduler_targets as scheduler_targets
 from aws_cdk import aws_sns as sns
 from aws_cdk import aws_sns_subscriptions as subscriptions
 from aws_cdk import aws_sqs as sqs
-from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
@@ -106,10 +105,11 @@ class BlanketRunStack(Stack):
             "HttpApi",
             create_default_stage=False,  # added below, with throttling
             cors_preflight=apigw.CorsPreflightOptions(
-                allow_origins=CORS_ORIGINS,
+                allow_origins=self._origins(),
                 allow_methods=sorted({apigw.CorsHttpMethod[route.method] for route in ROUTES}, key=str),
                 allow_headers=CORS_HEADERS,
                 expose_headers=CORS_EXPOSE_HEADERS,
+                max_age=Duration.minutes(10),
             ),
         )
         stage = http_api.add_stage(
@@ -154,6 +154,11 @@ class BlanketRunStack(Stack):
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
+
+    def _origins(self) -> list[str]:
+        """Where the web app may run. The context value webOrigin is the address of the deployed one."""
+        origin = (self.node.try_get_context("webOrigin") or "").rstrip("/")  # browsers send it without the slash
+        return [*CORS_ORIGINS, origin] if origin else CORS_ORIGINS
 
     def _weather(self, table: dynamodb.Table) -> lambda_.Function:
         # Long enough for two tries at the forecast.
@@ -255,12 +260,19 @@ class BlanketRunStack(Stack):
             raise ValueError(f"bedrockMode must be free or apac, not {mode}")
         reconciler_fn.add_to_role_policy(iam.PolicyStatement(actions=["bedrock:InvokeModel"], resources=resources))
 
-        kill_switch = ssm.StringParameter(self, "AiEnabled", parameter_name=AI_PARAMETER, string_value="true")
-        reconciler_fn.add_to_role_policy(
-            iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[kill_switch.parameter_arn])
+        # The stack does not create the kill switch, so a deploy can never switch AI back on.
+        kill_switch = self.format_arn(
+            service="ssm",
+            resource="parameter",
+            resource_name=AI_PARAMETER.removeprefix("/"),
+            arn_format=ArnFormat.SLASH_RESOURCE_NAME,
         )
+        reconciler_fn.add_to_role_policy(iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[kill_switch]))
+        available = str(self.node.try_get_context("aiAvailable")).lower()  # a string from -c, or a JSON boolean
+        if available not in ("true", "false", "none"):
+            raise ValueError(f"aiAvailable must be true or false, not {available}")
         for name, value in {
-            "AI_AVAILABLE": self.node.try_get_context("aiAvailable") or "true",
+            "AI_AVAILABLE": "false" if available == "false" else "true",
             "AI_PARAMETER": AI_PARAMETER,
             "BEDROCK_REGION": region,
             "BEDROCK_MODEL_ID": model_id,

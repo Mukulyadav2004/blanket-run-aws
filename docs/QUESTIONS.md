@@ -12,7 +12,8 @@
 - **T15, claim already done:** if the claim was delivered, expired or moved before the answer, the proposal becomes SUPERSEDED and the caller gets 409 PROPOSAL_CLOSED.
 - **T16, Bedrock mode:** the CDK context defaults to `bedrockMode=free` (Nova Lite in us-east-1) and `aiAvailable=true`. If Bedrock does not answer, every proposal falls back to the template.
 - **T16, time limit:** the 10 seconds cover all claims of one reconcile run together, not each claim. Later claims use the template once the time is spent.
-- **T16, kill switch unreadable:** if the SSM parameter cannot be read, AI counts as off.
+- **T16, kill switch:** the stack does not create the SSM parameter `/blanketrun/ai_enabled`, so a deploy can never switch AI back on. While it does not exist, AI is on. The operator switches AI off by creating it: `aws ssm put-parameter --name /blanketrun/ai_enabled --value false --type String --overwrite`. If it cannot be read for any other reason, AI counts as off.
+- **CORS:** the deployed web app's address is the CDK context value `webOrigin`. `http://localhost:5173` stays allowed, so the local web app can use the deployed API.
 - **T19, "Need met":** it sets the request to what was already delivered. Anything still on the way becomes surplus and is offered elsewhere. The desk can undo it with one tap.
 - **T20, simulated claims:** `POST claims` takes an optional `simulated: true`, which the judge console uses for the abandoned pickup. It only adds the SIMULATED tag; the ledger treats the claim like any other. T24 should not send alerts for simulated claims.
 - **T20, van:** `PUT needs` takes an optional `cause: "municipal_van"`, which marks the edit as simulated in the event log.

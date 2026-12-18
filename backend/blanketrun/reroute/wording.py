@@ -101,9 +101,14 @@ def template_plan(options: list[Option], sku: str) -> Plan:
 
 
 def _kill_switch_allows() -> bool:
+    """The operator creates the parameter to switch AI off. Until then it does not exist, and AI is on."""
     try:
         return parameters.get_parameter(os.environ["AI_PARAMETER"], max_age=60) == "true"
-    except Exception:
+    except Exception as error:
+        # Powertools raises an error of its own while it handles the one from AWS.
+        response = getattr(error.__context__, "response", {})
+        if response.get("Error", {}).get("Code") == "ParameterNotFound":
+            return True
         logger.exception("Could not read the AI kill switch, so AI stays off")
         return False
 
