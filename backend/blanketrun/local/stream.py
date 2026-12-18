@@ -6,11 +6,12 @@ from collections.abc import Callable
 
 import boto3
 
+from blanketrun.common.topology import STREAM_BATCH_SIZE, STREAM_ENTITY_TYPES, STREAM_RETRIES
+
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 0.5
-BATCH_SIZE = 100
-MAX_ATTEMPTS = 4  # first try + 3 retries, like the deployed mapping
+MAX_ATTEMPTS = 1 + STREAM_RETRIES
 
 
 class StreamPoller:
@@ -49,13 +50,17 @@ class StreamPoller:
             else {"ShardIteratorType": "TRIM_HORIZON"}
         )
         iterator = self._client.get_shard_iterator(StreamArn=self._arn, ShardId=self._shard_id, **start)
-        return self._client.get_records(ShardIterator=iterator["ShardIterator"], Limit=BATCH_SIZE)["Records"]
+        return self._client.get_records(ShardIterator=iterator["ShardIterator"], Limit=STREAM_BATCH_SIZE)["Records"]
 
     def _deliver_batch(self) -> bool:
         """Hand one batch to the handler. Return True if more records may be ready now."""
-        records = self._read()
-        if not records:
+        batch = self._read()
+        if not batch:
             return False
+        records = [record for record in batch if _passes_filter(record)]
+        if not records:
+            self._advance(batch[-1]["dynamodb"]["SequenceNumber"])
+            return True
         sequence = [r["dynamodb"]["SequenceNumber"] for r in records]
         try:
             response = self._handler({"Records": [_lambda_record(r, self._arn) for r in records]}) or {}
@@ -66,7 +71,7 @@ class StreamPoller:
 
         first_failure = next((i for i, number in enumerate(sequence) if number in failed), None)
         if first_failure is None:
-            self._advance(sequence[-1])
+            self._advance(batch[-1]["dynamodb"]["SequenceNumber"])
             return True
         if first_failure > 0:  # everything before the failure is done; retry from there
             self._advance(sequence[first_failure - 1])
@@ -79,6 +84,12 @@ class StreamPoller:
     def _advance(self, position: str) -> None:
         self._position = position
         self._attempts = 0
+
+
+def _passes_filter(record: dict) -> bool:
+    """The filter of the deployed event source mapping. Deletions have no NewImage."""
+    entity_type = record["dynamodb"].get("NewImage", {}).get("entity_type", {}).get("S")
+    return entity_type in STREAM_ENTITY_TYPES
 
 
 def _lambda_record(record: dict, stream_arn: str) -> dict:

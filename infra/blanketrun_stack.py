@@ -5,7 +5,9 @@ from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_lambda_event_sources as event_sources
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_sqs as sqs
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
@@ -25,6 +27,10 @@ from blanketrun.common.topology import (  # noqa: E402
     LEASE_HANDLER,
     MAIN_TABLE,
     ROUTES,
+    STREAM_BATCH_SIZE,
+    STREAM_ENTITY_TYPES,
+    STREAM_HANDLER,
+    STREAM_RETRIES,
     TableDef,
 )
 
@@ -54,7 +60,7 @@ class BlanketRunStack(Stack):
 
         lease_fn = self._function("LeaseFn", LEASE_HANDLER, memory_mb=256, timeout_s=15)
         table.grant_read_write_data(lease_fn)
-        self._lease_workflow(lease_fn)
+        self._stream_router(table, self._lease_workflow(lease_fn))
 
         http_api = apigw.HttpApi(
             self,
@@ -93,6 +99,28 @@ class BlanketRunStack(Stack):
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
+
+    def _stream_router(self, table: dynamodb.Table, lease_workflow: sfn.StateMachine) -> None:
+        router_fn = self._function("StreamRouterFn", STREAM_HANDLER, memory_mb=512, timeout_s=30)
+        router_fn.add_environment("LEASE_STATE_MACHINE_ARN", lease_workflow.state_machine_arn)
+        lease_workflow.grant_start_execution(router_fn)
+        dead_letters = sqs.Queue(self, "StreamRouterDlq", retention_period=Duration.days(14), enforce_ssl=True)
+        router_fn.add_event_source(
+            event_sources.DynamoEventSource(
+                table,
+                starting_position=lambda_.StartingPosition.TRIM_HORIZON,
+                batch_size=STREAM_BATCH_SIZE,
+                retry_attempts=STREAM_RETRIES,
+                bisect_batch_on_error=True,
+                report_batch_item_failures=True,
+                on_failure=event_sources.SqsDlq(dead_letters),
+                filters=[
+                    lambda_.FilterCriteria.filter(
+                        {"dynamodb": {"NewImage": {"entity_type": {"S": lambda_.FilterRule.or_(*STREAM_ENTITY_TYPES)}}}}
+                    )
+                ],
+            )
+        )
 
     def _lease_workflow(self, lease_fn: lambda_.Function) -> sfn.StateMachine:
         """Wait for each deadline of a claim, then let LeaseFn decide. Input: {sid, claim_id, lease_expires_at}."""

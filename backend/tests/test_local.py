@@ -1,6 +1,7 @@
 import json
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,8 @@ from pathlib import Path
 import boto3
 import pytest
 
+from blanketrun.common.invariants import check
+from blanketrun.common.store import get_table, load_session
 from blanketrun.common.timefmt import iso
 from blanketrun.common.topology import MAIN_TABLE
 from blanketrun.local.app import LocalApp
@@ -89,14 +92,15 @@ def test_stream_delivers_in_order_survives_rollbacks_and_retries_failures(app):
 
     client = boto3.client("dynamodb")
 
-    def put(sk, condition=None):
+    def put(sk, condition=None, entity_type="HUB_STOCK"):
         extra = {"ConditionExpression": condition} if condition else {}
-        item = {"PK": {"S": "SESS#x"}, "SK": {"S": sk}}
+        item = {"PK": {"S": "SESS#x"}, "SK": {"S": sk}, "entity_type": {"S": entity_type}}
         client.transact_write_items(TransactItems=[{"Put": {"TableName": MAIN_TABLE.name, "Item": item, **extra}}])
 
     poller = StreamPoller(MAIN_TABLE.name, handler)
     put("A")
     put("B")
+    put("IGNORED", entity_type="AUDIT")
     poller.start()
     with pytest.raises(client.exceptions.TransactionCanceledException):
         put("A", "attribute_not_exists(PK)")
@@ -148,6 +152,40 @@ def test_lease_workflow_falls_back_to_the_failsafe():
     workflows.stop()
     assert [call["action"] for call in calls] == ["pickup_deadline", "failsafe"]
     assert calls[1]["error"] == {"Error": "RuntimeError", "Cause": "boom"}
+
+
+def test_claims_run_through_the_whole_lease_by_themselves(app):
+    """Stream -> router -> workflow -> LeaseFn, with one-second leases."""
+    sid = app.seed()
+    get_table().update_item(
+        Key={"PK": f"SESS#{sid}", "SK": "META"},
+        UpdateExpression="SET pickup_lease_s = :s, delivery_lease_s = :s",
+        ExpressionAttributeValues={":s": 1},
+    )
+
+    def post(path, key="k", **body):
+        headers = {"X-Actor": "vol:rohit", "Idempotency-Key": key}
+        response = app.request("POST", f"/sessions/{sid}{path}", headers, json.dumps(body))
+        assert response.status in (200, 201), response.body
+        return json.loads(response.body)["claim"]["claim_id"]
+
+    target = {"hub_id": "alpha", "shelter_id": "b", "sku": "JACKET_CHILD"}
+    late = post("/claims", key="late", qty=3, **target)
+    post(f"/claims/{late}/pickup")
+    abandoned = post("/claims", key="abandoned", qty=2, **target)
+
+    wanted = {late: "OVERDUE", abandoned: "EXPIRED", "seed-maya": "PICKED_UP"}
+    give_up = time.monotonic() + 20
+    while True:
+        items = load_session(get_table(), sid)
+        statuses = {i["SK"].removeprefix("CLAIM#"): i["status"] for i in items if i["entity_type"] == "CLAIM"}
+        if statuses == wanted:
+            break
+        assert time.monotonic() < give_up, statuses
+        time.sleep(0.1)
+    [stock] = [i for i in items if i["SK"] == "STOCK#alpha#JACKET_CHILD"]
+    assert (stock["available_qty"], stock["reserved_qty"], stock["in_transit_qty"]) == (9, 0, 3)
+    assert all(result["ok"] for result in check(items))
 
 
 def test_async_invoke_returns_before_the_handler_finishes():

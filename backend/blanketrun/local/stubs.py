@@ -5,6 +5,5 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def stream_router(event: dict) -> dict:  # until T12
-    logger.debug("stream router stub: %d records", len(event["Records"]))
-    return {"batchItemFailures": []}
+def reconciler(event: dict) -> None:  # until T14
+    logger.info("reconciler stub: %s", event)

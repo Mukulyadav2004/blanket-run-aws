@@ -18,10 +18,12 @@ from blanketrun.common.topology import (
     LEASE_HANDLER,
     MAIN_TABLE,
     ROUTES,
+    STREAM_HANDLER,
     Route,
 )
 from blanketrun.local import env, stubs
 from blanketrun.local.dynamodb import LocalDynamoDB
+from blanketrun.local.invoke import invoke_async
 from blanketrun.local.lease import LeaseWorkflows
 from blanketrun.local.stream import StreamPoller
 
@@ -64,18 +66,25 @@ class LocalApp:
         self._turn = threading.Lock()
         self._routes = [(route, _route_pattern(route.path)) for route in ROUTES]
         self.leases = LeaseWorkflows(lambda event: self._invoke("LeaseFn", event))
-        self.stream = StreamPoller(MAIN_TABLE.name, stubs.stream_router)
+        self.stream = StreamPoller(MAIN_TABLE.name, lambda event: self._invoke("StreamRouterFn", event))
 
     def start(self) -> None:
         self._dynamodb.start()
-        for name, target in {**HTTP_FUNCTIONS, "LeaseFn": LEASE_HANDLER}.items():
+        for name, target in {**HTTP_FUNCTIONS, "LeaseFn": LEASE_HANDLER, "StreamRouterFn": STREAM_HANDLER}.items():
             module, attribute = target.rsplit(".", 1)
             self._handlers[name] = getattr(importlib.import_module(module), attribute)
+        ports = importlib.import_module("blanketrun.stream.ports")
+        self._restore_ports = {name: getattr(ports, name) for name in ("start_lease", "start_reconcile")}
+        ports.start_lease = self.leases.start
+        ports.start_reconcile = lambda event: invoke_async(stubs.reconciler, event)
         self.stream.start()
 
     def stop(self) -> None:
         self.stream.stop()
         self.leases.stop()
+        ports = importlib.import_module("blanketrun.stream.ports")
+        for name, function in self._restore_ports.items():
+            setattr(ports, name, function)
         self._dynamodb.stop()
 
     def _invoke(self, function: str, event: dict):

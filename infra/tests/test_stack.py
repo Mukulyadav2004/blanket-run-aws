@@ -1,3 +1,5 @@
+import json
+
 import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
@@ -83,3 +85,28 @@ def test_http_api_routes_and_throttling(template):
             },
         },
     )
+
+
+def test_stream_router_mapping(template):
+    [mapping] = template.find_resources("AWS::Lambda::EventSourceMapping").values()
+    props = mapping["Properties"]
+    assert props["BatchSize"] == 100
+    assert props["MaximumRetryAttempts"] == 3
+    assert props["BisectBatchOnFunctionError"] is True
+    assert props["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+    assert "StreamRouterDlq" in json.dumps(props["DestinationConfig"]["OnFailure"])
+    [pattern] = props["FilterCriteria"]["Filters"]
+    assert json.loads(pattern["Pattern"]) == {
+        "dynamodb": {"NewImage": {"entity_type": {"S": ["HUB_STOCK", "SHELTER_NEED", "CLAIM", "REROUTE"]}}}
+    }
+
+
+def test_stream_router_may_start_only_the_lease_workflow(template):
+    [statement] = [
+        statement
+        for policy in template.find_resources("AWS::IAM::Policy").values()
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+        if "states:StartExecution" in statement["Action"]
+    ]
+    assert statement["Action"] == "states:StartExecution"
+    assert "ClaimLease" in statement["Resource"]["Ref"]
