@@ -116,3 +116,13 @@ def test_a_claim_that_is_gone_ends_quietly(session):
 def test_unknown_action_is_an_error(session, claim_id):
     with pytest.raises(KeyError):
         deadline("nap_time", claim_id)
+
+
+def test_failsafe_leaves_an_audit_row_and_changes_nothing_else(session, claim_id):
+    before = session()
+    event = {"action": "failsafe", "sid": SID, "claim_id": claim_id, "error": {"Error": "Boom", "Cause": "..."}}
+    handler(event, LambdaContext("LeaseFn"))
+    items = session()
+    [audit] = audits(items)
+    assert (audit["action"], audit["error"]) == ("LEASE_FAILED", "Boom")
+    assert {sk: item for sk, item in items.items() if item is not audit} == before

@@ -66,6 +66,16 @@ def mark_overdue(sid: str, claim_id: str) -> dict:
     )
 
 
+def record_failure(sid: str, claim_id: str, error: dict) -> dict:
+    """The workflow gave up. Leave a trace for the coordinator and change nothing else."""
+    claim = _find(sid, claim_id)
+    if claim is not None:
+        audit = _audit(sid, claim_id, "LEASE_FAILED", iso(utc_now()), claim)
+        audit["Put"]["Item"].update(to_attributes({"error": str(error.get("Error", "Unknown"))}))
+        transact([audit])
+    return _state(claim)
+
+
 def _commit(sid: str, claim_id: str, before: str, after: str, items: list[dict]) -> dict:
     try:
         transact(items)

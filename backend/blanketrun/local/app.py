@@ -22,7 +22,7 @@ from blanketrun.common.topology import (
 )
 from blanketrun.local import env, stubs
 from blanketrun.local.dynamodb import LocalDynamoDB
-from blanketrun.local.lease import LeaseTimers
+from blanketrun.local.lease import LeaseWorkflows
 from blanketrun.local.stream import StreamPoller
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ class LocalApp:
         # share one process, and with it Powertools' metrics and logger state, so they take turns.
         self._turn = threading.Lock()
         self._routes = [(route, _route_pattern(route.path)) for route in ROUTES]
-        self.leases = LeaseTimers(lambda event: self._invoke("LeaseFn", event))
+        self.leases = LeaseWorkflows(lambda event: self._invoke("LeaseFn", event))
         self.stream = StreamPoller(MAIN_TABLE.name, stubs.stream_router)
 
     def start(self) -> None:

@@ -28,7 +28,7 @@ Each task is self-contained: files + definition of done (DoD).
 
 ## Block C: leases
 - [x] T10 LeaseFn: pickup_deadline (conditional release, else return status + delivery_due_at), delivery_deadline (OVERDUE, never restock), audit; tests. Needs: T09.
-- [ ] T11 ClaimLease state machine (Standard, Wait TimestampPath, Choice, Retry, Catch -> Failsafe) in CDK; test walks the definition (happy, expiry, failsafe). Needs: T10.
+- [x] T11 ClaimLease state machine (Standard, Wait TimestampPath, Choice, Retry, Catch -> Failsafe) in CDK; test walks the definition (happy, expiry, failsafe). Needs: T10.
 - [ ] T12 StreamRouterFn: ESM filter, partial batch failures, bisect, DLQ; router starts a lease workflow only on CLAIM INSERT with status == CLAIMED (name <sid>-<claim>, already-exists = success); reconcile trigger only when new.open_qty < 0 and new.version > old.version; best-effort publish hook. Pure tests on sample records. Needs: T11.
 - [ ] HUMAN H3 live 60 s lease expiry, Step Functions graph screenshot.
 

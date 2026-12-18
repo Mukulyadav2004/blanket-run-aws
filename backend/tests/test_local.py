@@ -13,7 +13,7 @@ from blanketrun.common.timefmt import iso
 from blanketrun.common.topology import MAIN_TABLE
 from blanketrun.local.app import LocalApp
 from blanketrun.local.invoke import invoke_async
-from blanketrun.local.lease import LeaseTimers
+from blanketrun.local.lease import LeaseWorkflows
 from blanketrun.local.server import LocalServer
 from blanketrun.local.stream import StreamPoller
 
@@ -106,18 +106,48 @@ def test_stream_delivers_in_order_survives_rollbacks_and_retries_failures(app):
     assert seen == ["A", "B", "LAST"]
 
 
-def test_lease_timer_fires_at_the_deadline_once_per_name():
-    fired = []
-    called = threading.Event()
-    timers = LeaseTimers(lambda event: (fired.append((event, datetime.now(UTC))), called.set()))
-    deadline = iso(datetime.now(UTC) + timedelta(seconds=2))
-    assert timers.schedule("s-c1", deadline, {"claim_id": "c1"}) is True
-    assert timers.schedule("s-c1", deadline, {"claim_id": "again"}) is False
-    assert called.wait(10)
-    timers.stop()
-    [(event, at)] = fired
-    assert event == {"claim_id": "c1"}
-    assert at >= datetime.fromisoformat(deadline)
+def lease_input(seconds):
+    return {"sid": "s", "claim_id": "c1", "lease_expires_at": iso(datetime.now(UTC) + timedelta(seconds=seconds))}
+
+
+def test_lease_workflow_waits_for_each_deadline_and_runs_once_per_name():
+    calls, finished = [], threading.Event()
+
+    def lease_fn(event):
+        calls.append((event["action"], datetime.now(UTC)))
+        if event["action"] == "pickup_deadline":
+            return {"status": "PICKED_UP", "delivery_due_at": delivery_due_at}
+        finished.set()
+        return {"status": "OVERDUE"}
+
+    workflow_input = lease_input(seconds=1)
+    delivery_due_at = iso(datetime.now(UTC) + timedelta(seconds=2))
+    workflows = LeaseWorkflows(lease_fn)
+    assert workflows.start("s-c1", workflow_input) is True
+    assert workflows.start("s-c1", workflow_input) is False
+    assert finished.wait(10)
+    workflows.stop()
+    assert [action for action, _ in calls] == ["pickup_deadline", "delivery_deadline"]
+    assert calls[0][1] >= datetime.fromisoformat(workflow_input["lease_expires_at"])
+    assert calls[1][1] >= datetime.fromisoformat(delivery_due_at)
+
+
+def test_lease_workflow_falls_back_to_the_failsafe():
+    calls, finished = [], threading.Event()
+
+    def lease_fn(event):
+        calls.append(event)
+        if event["action"] == "failsafe":
+            finished.set()
+            return {}
+        raise RuntimeError("boom")
+
+    workflows = LeaseWorkflows(lease_fn)
+    workflows.start("s-c1", lease_input(seconds=0))
+    assert finished.wait(10)
+    workflows.stop()
+    assert [call["action"] for call in calls] == ["pickup_deadline", "failsafe"]
+    assert calls[1]["error"] == {"Error": "RuntimeError", "Cause": "boom"}
 
 
 def test_async_invoke_returns_before_the_handler_finishes():

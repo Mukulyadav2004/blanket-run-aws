@@ -6,6 +6,8 @@ from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_stepfunctions as sfn
+from aws_cdk import aws_stepfunctions_tasks as tasks
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
 from constructs import Construct
 
@@ -52,6 +54,7 @@ class BlanketRunStack(Stack):
 
         lease_fn = self._function("LeaseFn", LEASE_HANDLER, memory_mb=256, timeout_s=15)
         table.grant_read_write_data(lease_fn)
+        self._lease_workflow(lease_fn)
 
         http_api = apigw.HttpApi(
             self,
@@ -90,6 +93,57 @@ class BlanketRunStack(Stack):
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
+
+    def _lease_workflow(self, lease_fn: lambda_.Function) -> sfn.StateMachine:
+        """Wait for each deadline of a claim, then let LeaseFn decide. Input: {sid, claim_id, lease_expires_at}."""
+
+        def call(name: str, action: str, **payload) -> tasks.LambdaInvoke:
+            task = tasks.LambdaInvoke(
+                self,
+                name,
+                lambda_function=lease_fn,
+                payload=sfn.TaskInput.from_object(
+                    {
+                        "action": action,
+                        "sid": sfn.JsonPath.string_at("$.sid"),
+                        "claim_id": sfn.JsonPath.string_at("$.claim_id"),
+                        **payload,
+                    }
+                ),
+                payload_response_only=True,
+                result_path="$.result",
+                retry_on_service_exceptions=False,  # the retry below covers everything
+            )
+            task.add_retry(errors=["States.ALL"], interval=Duration.seconds(2), max_attempts=3, backoff_rate=2)
+            return task
+
+        failsafe = call("Failsafe", "failsafe", error=sfn.JsonPath.object_at("$.error"))
+        failsafe.next(sfn.Fail(self, "LeaseFailed", error="LeaseFailed", cause="A deadline could not be checked."))
+        done = sfn.Succeed(self, "Done")
+
+        check_delivery = call("CheckDelivery", "delivery_deadline")
+        check_delivery.add_catch(failsafe, errors=["States.ALL"], result_path="$.error")
+        wait_delivery = sfn.Wait(
+            self, "WaitDeliveryDeadline", time=sfn.WaitTime.timestamp_path("$.result.delivery_due_at")
+        )
+        check_pickup = call("CheckPickup", "pickup_deadline")
+        check_pickup.add_catch(failsafe, errors=["States.ALL"], result_path="$.error")
+        after_pickup = (
+            sfn.Choice(self, "AfterPickup")
+            .when(
+                sfn.Condition.string_equals("$.result.status", "PICKED_UP"),
+                wait_delivery.next(check_delivery).next(done),
+            )
+            .otherwise(done)
+        )
+        wait_pickup = sfn.Wait(self, "WaitPickupDeadline", time=sfn.WaitTime.timestamp_path("$.lease_expires_at"))
+        return sfn.StateMachine(
+            self,
+            "ClaimLease",
+            state_machine_type=sfn.StateMachineType.STANDARD,
+            definition_body=sfn.DefinitionBody.from_chainable(wait_pickup.next(check_pickup).next(after_pickup)),
+            tracing_enabled=True,
+        )
 
     def _function(self, name: str, handler: str, *, memory_mb: int, timeout_s: int) -> lambda_.Function:
         return lambda_.Function(
