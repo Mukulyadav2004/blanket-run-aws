@@ -4,6 +4,7 @@ This only writes proposals. Nothing moves until the volunteer accepts one.
 """
 
 import hashlib
+import os
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -11,12 +12,13 @@ from decimal import Decimal
 
 from aws_lambda_powertools import Logger, single_metric
 from aws_lambda_powertools.metrics import MetricUnit
-from botocore.exceptions import ClientError
 
 from blanketrun.common import alerts
-from blanketrun.common.store import get_table, load_session, session_pk
+from blanketrun.common.store import get_table, load_session, session_pk, to_attributes
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.common.weather import session_weather
+from blanketrun.ledger.operations import update_claim
+from blanketrun.ledger.tx import ConditionFailed, transact
 from blanketrun.reroute.scorer import Option, pick_excess, rank_options
 from blanketrun.reroute.wording import Plan, plan_reroute
 
@@ -31,7 +33,8 @@ AI_SECONDS = 10  # for all claims of one run together, well within the Lambda ti
 def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
     """Propose a reroute for each claim that is too much for the shelter. Return the new proposal ids.
 
-    Safe to repeat: a claim with a live proposal is left alone, and proposal ids are deterministic.
+    Safe to repeat and to run twice at once: a claim never has two live proposals, and proposal ids are
+    deterministic.
     """
     items = load_session(get_table(), sid)
     if not items:
@@ -42,11 +45,11 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
         return []  # solved in the meantime
 
     version = int(need["version"])
-    live = [r for r in session.reroutes if r["from_shelter"] == shelter_id and session.is_live(r)]
+    # A claim that was rerouted to this shelter also has proposals from shelters it left. Those do not count.
+    from_here = [r for r in session.reroutes if r["from_shelter"] == shelter_id]
+    live = [r for r in from_here if session.is_live(r)]
     # Answered or expired proposals for this very edit are not repeated.
-    settled = {
-        r["claim_id"] for r in session.reroutes if r["need_version"] == version and r["status"] != "SUPERSEDED"
-    }
+    settled = {r["claim_id"] for r in from_here if r["need_version"] == version and r["status"] != "SUPERSEDED"}
     skip = settled | {r["claim_id"] for r in live}
     surplus = -int(need["open_qty"]) - sum(int(r["qty"]) for r in live)
     claims = [c for c in session.claims if c["shelter_id"] == shelter_id and c["claim_id"] not in skip]
@@ -69,8 +72,8 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
             seconds=ai_deadline - time.monotonic(),
         )
         chosen = options[plan.choice]
-        reroute_id = _proposal_id(sid, claim["claim_id"], version, session.superseded(claim, version))
-        if _put(_proposal(sid, reroute_id, claim, version, chosen, plan, session)):
+        reroute_id = _proposal_id(sid, claim, version, session.superseded(claim, version))
+        if _put(sid, claim, reroute_id, _proposal(sid, reroute_id, claim, version, chosen, plan, session)):
             session.promised[chosen.shelter_id] += claim["qty"]
             created.append(reroute_id)
             with single_metric(
@@ -114,7 +117,10 @@ class _Session:
 
     def superseded(self, claim: dict, version: int) -> int:
         return sum(
-            r["claim_id"] == claim["claim_id"] and r["need_version"] == version and r["status"] == "SUPERSEDED"
+            r["claim_id"] == claim["claim_id"]
+            and r["from_shelter"] == claim["shelter_id"]
+            and r["need_version"] == version
+            and r["status"] == "SUPERSEDED"
             for r in self.reroutes
         )
 
@@ -141,12 +147,14 @@ class _Session:
         )
 
 
-def _proposal_id(sid: str, claim_id: str, need_version: int, superseded: int) -> str:
-    """The same edit always gives the same id, so a retry cannot propose twice.
+def _proposal_id(sid: str, claim: dict, need_version: int, superseded: int) -> str:
+    """The same edit of the same shelter always gives the same id, so a retry cannot propose twice.
 
     When the target filled up, the next proposal for that edit needs an id of its own.
     """
-    parts = [sid, claim_id, str(need_version)] + ([str(superseded)] if superseded else [])
+    parts = [sid, claim["claim_id"], claim["shelter_id"], str(need_version)]
+    if superseded:
+        parts.append(str(superseded))
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
 
@@ -182,11 +190,35 @@ def _decimal(value: float) -> Decimal:
     return Decimal(str(round(value, 2)))
 
 
-def _put(proposal: dict) -> bool:
+def _put(sid: str, claim: dict, reroute_id: str, proposal: dict) -> bool:
+    """Store the proposal, unless the claim moved on or got another proposal since it was read.
+
+    The claim names its latest proposal. Of two runs that read the same claim, only one can replace that name.
+    """
+    seen = claim.get("latest_proposal")
+    unchanged = "latest_proposal = :seen" if seen else "attribute_not_exists(latest_proposal)"
+    values = {":new": reroute_id, ":source": claim["shelter_id"]}
+    values |= {f":{status.lower()}": status for status in IN_FLIGHT} | ({":seen": seen} if seen else {})
     try:
-        get_table().put_item(Item=proposal, ConditionExpression="attribute_not_exists(PK)")
-    except ClientError as error:
-        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
-            raise
+        transact(
+            [
+                {
+                    "Put": {
+                        "TableName": os.environ["TABLE_NAME"],
+                        "Item": to_attributes(proposal),
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                    }
+                },
+                update_claim(
+                    sid,
+                    claim["claim_id"],
+                    "SET latest_proposal = :new",
+                    f"#status IN (:claimed, :picked_up, :overdue) AND shelter_id = :source AND {unchanged}",
+                    values,
+                ),
+            ]
+        )
+    except ConditionFailed:
+        logger.info("The claim changed in the meantime", extra={"sid": sid, "claim_id": claim["claim_id"]})
         return False
     return True

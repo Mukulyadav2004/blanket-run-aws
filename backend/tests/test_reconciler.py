@@ -2,10 +2,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from blanketrun.common.invariants import check
 from blanketrun.common.store import get_table
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger.claims import commit_claim
+from blanketrun.ledger.deliveries import deliver
 from blanketrun.ledger.needs import set_need
+from blanketrun.ledger.reroutes import accept
 from blanketrun.reroute import reconciler
 from blanketrun.reroute.reconciler import reconcile
 
@@ -54,6 +57,65 @@ def test_running_twice_proposes_once(session, monkeypatch):
     monkeypatch.setattr(reconciler, "load_session", lambda *_: stale_view)
     assert reconcile(SID, "a", SKU) == []
     assert len(proposals(session)) == 1
+
+
+def test_a_rerouted_claim_can_be_rerouted_again(session):
+    """A to B, and then B has enough as well. Both needs are at the same version when their surplus appears."""
+    set_need(SID, "a", SKU, 0)
+    [first] = reconcile(SID, "a", SKU)
+    accept(SID, first)
+    update(f"NEED#c#{SKU}", requested_qty=15, open_qty=15)
+    set_need(SID, "b", SKU, 0)
+    assert session()[f"NEED#a#{SKU}"]["version"] == session()[f"NEED#b#{SKU}"]["version"]
+
+    [second] = reconcile(SID, "b", SKU)
+    proposal = proposals(session)[second]
+    assert second != first
+    assert (proposal["claim_id"], proposal["from_shelter"], proposal["to_shelter"]) == ("seed-maya", "b", "c")
+    assert accept(SID, second)["claim"]["shelter_id"] == "c"
+    assert all(result["ok"] for result in check(list(session().values())))
+
+
+def test_superseded_proposals_of_a_shelter_the_claim_left_do_not_count(session):
+    set_need(SID, "a", SKU, 0)
+    [first] = reconcile(SID, "a", SKU)
+    now = utc_now()
+    view = reconciler._Session(reconciler.load_session(get_table(), SID), SKU, now)
+    view.reroutes[0]["status"] = "SUPERSEDED"
+    claim = {"claim_id": "seed-maya", "shelter_id": "a"}
+    assert view.superseded(claim, 2) == 1
+    assert view.superseded({**claim, "shelter_id": "b"}, 2) == 0
+
+
+def test_two_reconciles_at_once_leave_one_live_proposal(session, monkeypatch):
+    """The desk edits again while the first run still waits for the model, and the second run overtakes it."""
+    plan, second = reconciler.plan_reroute, []
+
+    def slow_plan(*args, **kwargs):
+        monkeypatch.setattr(reconciler, "plan_reroute", plan)
+        set_need(SID, "a", SKU, 0)
+        second.extend(reconcile(SID, "a", SKU))
+        return plan(*args, **kwargs)
+
+    monkeypatch.setattr(reconciler, "plan_reroute", slow_plan)
+    set_need(SID, "a", SKU, 0)
+    assert reconcile(SID, "a", SKU) == []
+    assert [(id, p["claim_id"], p["status"]) for id, p in proposals(session).items()] == [
+        (second[0], "seed-maya", "PROPOSED")
+    ]
+
+
+def test_a_claim_delivered_while_the_model_thinks_gets_no_proposal(session, monkeypatch):
+    plan = reconciler.plan_reroute
+
+    def slow_plan(*args, **kwargs):
+        deliver(SID, "seed-maya")
+        return plan(*args, **kwargs)
+
+    monkeypatch.setattr(reconciler, "plan_reroute", slow_plan)
+    set_need(SID, "a", SKU, 0)
+    assert reconcile(SID, "a", SKU) == []
+    assert proposals(session) == {}
 
 
 def test_no_surplus_no_proposal(session):

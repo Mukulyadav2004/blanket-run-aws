@@ -231,7 +231,7 @@ class BlanketRunStack(Stack):
             "ReconcilerFn", RECONCILER_HANDLER, memory_mb=1024, timeout_s=30, code=self._ai_code
         )
         self._allow_ai(reconciler_fn)
-        table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem")
+        table.grant(reconciler_fn, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem")
         dead_letters = self._dead_letter_queue("Reconciler")
         reconciler_fn.configure_async_invoke(
             retry_attempts=2, on_failure=destinations.SqsDestination(dead_letters)

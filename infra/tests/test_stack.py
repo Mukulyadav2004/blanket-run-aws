@@ -201,6 +201,17 @@ def functions_allowed_to(template, action):
     }
 
 
+def test_the_reconciler_may_write_a_proposal_and_mark_its_claim(template):
+    [actions] = [
+        statement["Action"]
+        for name, policy in template.find_resources("AWS::IAM::Policy").items()
+        if name.startswith("ReconcilerFn")
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+        if "dynamodb" in json.dumps(statement["Action"])
+    ]
+    assert actions == [f"dynamodb:{name}" for name in ("Query", "GetItem", "PutItem", "UpdateItem")]
+
+
 def test_alerts_come_from_the_lease_and_the_reconciler_only(template):
     template.resource_count_is("AWS::SNS::Topic", 1)
     assert functions_allowed_to(template, "sns:Publish") == {"LeaseFn", "ReconcilerFn"}

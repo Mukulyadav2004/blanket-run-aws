@@ -5,6 +5,7 @@
 - **T12, publish hook:** a failure in it never fails the record.
 - **T12, start of the stream:** the mapping starts at TRIM_HORIZON, so claims made while the first deployment finishes still get a lease.
 - **T14, proposal id:** the id is a hash of (sid, claim_id, need.version), as specified. When a target fills up, the reconciler runs again for the same need.version, and that id is taken. Assumed: after n superseded proposals, n is added to the hash, so the first id is unchanged and retries stay deterministic.
+- **T14, one live proposal per claim:** the id also contains the shelter the claim is going to, so a claim can be rerouted more than once. Each proposal is stored in one transaction that also writes its id on the claim (`latest_proposal`). Of two runs at the same time, only the first to commit proposes; the other leaves the claim alone.
 - **T14, no repeat:** a claim whose proposal was declined or expired is not proposed again until the shelter desk edits the need again.
 - **T14, nothing fits:** if no claim fits the surplus, or no shelter can take a claim, the reconciler only logs a warning. A coordinator alert would belong to T24.
 - **T14, overlapping proposals:** quantities of live proposals count as already promised to their target, so two proposals never rely on the same need.
