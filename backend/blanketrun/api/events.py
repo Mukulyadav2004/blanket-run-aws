@@ -3,14 +3,10 @@
 from collections import defaultdict
 
 from blanketrun.common.store import public_row
+from blanketrun.common.words import amount, item_word
 from blanketrun.storm.ids import is_storm_place
 
 MOST = 40
-ITEMS = {
-    "BLANKET_WOOL": ("blanket", "blankets"),
-    "JACKET_ADULT": ("jacket", "jackets"),
-    "JACKET_CHILD": ("kids’ jacket", "kids’ jackets"),
-}
 MUNICIPAL_VAN = "municipal_van"
 # Times are whole seconds. Within the same second, things are told in the order they can happen.
 ORDER = ("storm", "need", "claim", "pickup", "reroute", "answer", "delivery", "expired", "late", "alert")
@@ -43,11 +39,6 @@ def build_events(items: list[dict], volunteers: list[dict], now: str) -> list[di
     return log.events[:MOST]
 
 
-def _amount(qty: int, sku: str) -> str:
-    one, many = ITEMS.get(sku, ("item", "items"))
-    return f"{qty} {one if qty == 1 else many}"
-
-
 class _Log:
     def __init__(self, people: dict[str, str], shelters: dict[str, str]):
         self.people, self.shelters = people, shelters
@@ -64,7 +55,7 @@ class _Log:
 
     def storm(self, run: dict) -> None:
         text = (
-            f"{run['unique']} volunteers reached for {_amount(run['stock'], 'BLANKET_WOOL')} at once. "
+            f"{run['unique']} volunteers reached for {amount(run['stock'], 'BLANKET_WOOL')} at once. "
             f"{run['committed']} got one, {run['out_of_stock']} were told there was nothing left"
         )
         self.add(run["id"], run["created_at"], "storm", text, True)
@@ -76,12 +67,12 @@ class _Log:
             if row["action"] == "LEASE_EXPIRED":
                 by_hub[row["hub_id"]].append(row)
         for hub, rows in by_hub.items():
-            back = _amount(sum(row["qty"] for row in rows), rows[0]["sku"])
+            back = amount(sum(row["qty"] for row in rows), rows[0]["sku"])
             text = f"Nobody picked up the storm’s blankets — {back} back at the storm hub"
             self.add(hub, max(row["at"] for row in rows), "expired", text, True)
 
     def claim(self, claim: dict, moves: list[dict]) -> None:
-        who, what = self.person(claim["volunteer_id"]), _amount(claim["qty"], claim["sku"])
+        who, what = self.person(claim["volunteer_id"]), amount(claim["qty"], claim["sku"])
         simulated = claim["simulated"]
 
         def target(at: str) -> str:
@@ -105,7 +96,7 @@ class _Log:
         if row["action"] == "NEED_SET":
             self.need(row)
             return
-        who, what = self.person(row["volunteer_id"]), _amount(row["qty"], row["sku"])
+        who, what = self.person(row["volunteer_id"]), amount(row["qty"], row["sku"])
         kind, text = {
             "LEASE_EXPIRED": ("expired", f"{who}’s pickup expired — {what} back on the board"),
             "DELIVERY_OVERDUE": ("late", f"{who} is late with {what} for {self.shelter(row['shelter_id'])}"),
@@ -114,9 +105,9 @@ class _Log:
         self.add(row["id"], row["at"], kind, text, row["simulated"])
 
     def need(self, row: dict) -> None:
-        where, what = self.shelter(row["shelter_id"]), _amount(row["requested_qty"], row["sku"])
+        where, what = self.shelter(row["shelter_id"]), amount(row["requested_qty"], row["sku"])
         if row.get("cause") == MUNICIPAL_VAN:
-            text = f"Municipal van arrived at {where}. It needs no more {ITEMS.get(row['sku'], ('', 'items'))[1]}"
+            text = f"Municipal van arrived at {where}. It needs no more {item_word(row['sku'], 2)}"
         elif row["requested_qty"] != row["previous_qty"]:
             text = f"{where} changed its need from {row['previous_qty']} to {what}"
         elif row.get("severity"):
@@ -126,7 +117,7 @@ class _Log:
         self.add(row["id"], row["at"], "need", text, row["simulated"])
 
     def reroute(self, proposal: dict, simulated: bool, now: str) -> None:
-        who, what = self.person(proposal["volunteer_id"]), _amount(proposal["qty"], proposal["sku"])
+        who, what = self.person(proposal["volunteer_id"]), amount(proposal["qty"], proposal["sku"])
         source, target = self.shelter(proposal["from_shelter"]), self.shelter(proposal["to_shelter"])
         text = f"{source} has enough, so {who} was asked to take {what} to {target}"
         self.add(proposal["id"], proposal["created_at"], "reroute", text, simulated)

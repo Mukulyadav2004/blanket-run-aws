@@ -24,6 +24,7 @@ from blanketrun.common.topology import (
     Route,
 )
 from blanketrun.local import env
+from blanketrun.local.alerts import print_email
 from blanketrun.local.dynamodb import LocalDynamoDB
 from blanketrun.local.invoke import invoke_async
 from blanketrun.local.lease import LeaseWorkflows
@@ -82,9 +83,10 @@ class LocalApp:
         for name, target in functions.items():
             module, attribute = target.rsplit(".", 1)
             self._handlers[name] = getattr(importlib.import_module(module), attribute)
-        self._restore_ports = {name: getattr(ports, name) for name in ("start_lease", "start_reconcile")}
+        self._restore_ports = {name: getattr(ports, name) for name in ("start_lease", "start_reconcile", "alert")}
         ports.start_lease = self.leases.start
         ports.start_reconcile = self._start_reconcile
+        ports.alert = print_email
         self.stream.start()
 
     def stop(self) -> None:

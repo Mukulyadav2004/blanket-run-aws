@@ -1,4 +1,7 @@
-"""What happens to a claim when one of its deadlines passes."""
+"""What happens to a claim when one of its deadlines passes.
+
+A result has changed=True only for the one call that made the change, however often the workflow retries.
+"""
 
 import os
 
@@ -14,7 +17,7 @@ GONE = "GONE"  # the claim does not exist any more, for example after a reset
 def expire_pickup(sid: str, claim_id: str) -> dict:
     """CLAIMED -> EXPIRED, and the stock goes back on the board.
 
-    If the volunteer was faster, change nothing. Either way, return {status, delivery_due_at?}.
+    If the volunteer was faster, change nothing. Either way, return {status, delivery_due_at?, changed?}.
     """
     claim = _find(sid, claim_id)
     if claim is None or claim["status"] != "CLAIMED":
@@ -84,7 +87,7 @@ def _commit(sid: str, claim_id: str, before: str, after: str, items: list[dict])
         if state["status"] == before:  # something else about the claim moved; the caller tries again
             raise Contention() from None
         return state
-    return {"status": after}
+    return {"status": after, "changed": True}
 
 
 def _find(sid: str, claim_id: str) -> dict | None:

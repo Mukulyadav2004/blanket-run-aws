@@ -13,6 +13,7 @@ from aws_lambda_powertools import Logger, single_metric
 from aws_lambda_powertools.metrics import MetricUnit
 from botocore.exceptions import ClientError
 
+from blanketrun.common import alerts
 from blanketrun.common.store import get_table, load_session, session_pk
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.reroute.scorer import Option, pick_excess, rank_options
@@ -52,6 +53,7 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
         options = session.options_for(claim)[:MAX_OPTIONS]
         if not options:
             logger.warning("No shelter can take this claim", extra={"sid": sid, "claim_id": claim["claim_id"]})
+            alerts.nowhere_to_go(sid, claim, session.shelters[shelter_id]["name"])
             continue
         plan = plan_reroute(
             options,

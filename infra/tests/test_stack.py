@@ -181,3 +181,33 @@ def test_only_the_reconciler_may_call_only_the_chosen_model(tmp_path, mode, regi
 
 def test_ai_kill_switch(template):
     template.has_resource_properties("AWS::SSM::Parameter", {"Name": "/blanketrun/ai_enabled", "Value": "true"})
+
+
+def synth(tmp_path, **context):
+    (tmp_path / "placeholder.py").write_text("")
+    env = cdk.Environment(account="123456789012", region="ap-south-1")
+    app = cdk.App(context=context)
+    stack = BlanketRunStack(app, "Stack", code_path=str(tmp_path), ai_code_path=str(tmp_path), env=env)
+    return Template.from_stack(stack)
+
+
+def functions_allowed_to(template, action):
+    """Names of the functions whose own policy has this action."""
+    return {
+        name[: name.index("Fn") + 2]
+        for name, policy in template.find_resources("AWS::IAM::Policy").items()
+        if action in json.dumps(policy["Properties"]["PolicyDocument"])
+    }
+
+
+def test_alerts_come_from_the_lease_and_the_reconciler_only(template):
+    template.resource_count_is("AWS::SNS::Topic", 1)
+    assert functions_allowed_to(template, "sns:Publish") == {"LeaseFn", "ReconcilerFn"}
+
+
+def test_the_coordinators_address_is_given_at_deploy_time(template, tmp_path):
+    template.resource_count_is("AWS::SNS::Subscription", 0)
+    with_address = synth(tmp_path, alertEmail="coordinator@example.org")
+    with_address.has_resource_properties(
+        "AWS::SNS::Subscription", {"Protocol": "email", "Endpoint": "coordinator@example.org"}
+    )

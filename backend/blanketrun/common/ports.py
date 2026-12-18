@@ -33,5 +33,10 @@ def start_reconcile(event: dict) -> None:
     )
 
 
+def alert(subject: str, message: str) -> None:
+    """Email the coordinator."""
+    _client("sns").publish(TopicArn=os.environ["ALERT_TOPIC_ARN"], Subject=subject, Message=message)
+
+
 def publish(sid: str, entity_type: str, sk: str) -> None:
     """Tell open pages that something changed. Until T23 they only poll, so there is nothing to do."""

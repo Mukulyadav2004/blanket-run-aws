@@ -34,7 +34,8 @@ make invariants SID=<sid> LOCAL=1                # check a session of the local 
 # once per AWS account
 PATH="$PWD/.venv/bin:$PATH" npx aws-cdk@2 bootstrap aws://<account-id>/ap-south-1
 
-make deploy                                      # build the Lambda and deploy; prints ApiUrl
+make deploy ALERT_EMAIL=<address>                # build the Lambdas and deploy; prints ApiUrl
+                                                 # ALERT_EMAIL is optional: who gets the coordinator's alerts
 
 curl -X POST "$ApiUrl/sessions"                  # returns {"sid": "..."}
 curl "$ApiUrl/sessions/<sid>/board"

@@ -40,8 +40,9 @@ test-backend:
 test-infra:
 	$(PYTHON) -m pytest -q infra/tests
 
+# ALERT_EMAIL=<address> subscribes the coordinator. AWS sends a confirmation link first.
 deploy: build-lambda
-	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never
+	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never $(if $(ALERT_EMAIL),-c alertEmail=$(ALERT_EMAIL))
 
 # Dev server on http://localhost:8787 with in-process DynamoDB. Set PORT to change the port.
 local:

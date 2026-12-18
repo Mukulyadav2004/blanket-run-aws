@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import threading
 import time
@@ -184,7 +185,8 @@ def test_lease_workflow_falls_back_to_the_failsafe():
     assert calls[1]["error"] == {"Error": "RuntimeError", "Cause": "boom"}
 
 
-def test_claims_run_through_the_whole_lease_by_themselves(app):
+def test_claims_run_through_the_whole_lease_by_themselves(app, caplog):
+    caplog.set_level(logging.INFO)
     """Stream -> router -> workflow -> LeaseFn, with one-second leases."""
     sid = app.seed()
     get_table().update_item(
@@ -216,6 +218,9 @@ def test_claims_run_through_the_whole_lease_by_themselves(app):
     [stock] = [i for i in items if i["SK"] == "STOCK#alpha#JACKET_CHILD"]
     assert (stock["available_qty"], stock["reserved_qty"], stock["in_transit_qty"]) == (9, 0, 3)
     assert all(result["ok"] for result in check(items))
+    while "Subject: Late: 3 kids' jackets for Swargate Bus Stand Shelter" not in caplog.text:
+        assert time.monotonic() < give_up, caplog.text
+        time.sleep(0.1)
 
 
 def test_async_invoke_returns_before_the_handler_finishes():

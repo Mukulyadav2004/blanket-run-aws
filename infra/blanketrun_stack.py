@@ -9,6 +9,8 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_lambda_destinations as destinations
 from aws_cdk import aws_lambda_event_sources as event_sources
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_sns as sns
+from aws_cdk import aws_sns_subscriptions as subscriptions
 from aws_cdk import aws_sqs as sqs
 from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_stepfunctions as sfn
@@ -78,6 +80,10 @@ class BlanketRunStack(Stack):
         reconciler_fn = self._reconciler(table)
         # Accepting a reroute whose target filled up looks for another one.
         self._let_start(http_functions["ApiFn"], reconciler_fn)
+        alerts = self._alerts()
+        for function in (lease_fn, reconciler_fn):
+            function.add_environment("ALERT_TOPIC_ARN", alerts.topic_arn)
+            alerts.grant_publish(function)
         self._stream_router(table, self._lease_workflow(lease_fn), reconciler_fn)
 
         http_api = apigw.HttpApi(
@@ -117,6 +123,13 @@ class BlanketRunStack(Stack):
         # api_endpoint has no trailing slash, so "$ApiUrl/sessions" is a valid URL.
         CfnOutput(self, "ApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "TableName", value=table.table_name)
+
+    def _alerts(self) -> sns.Topic:
+        """Emails for the coordinator. The address is given at deploy time, so it never enters the repo."""
+        topic = sns.Topic(self, "Alerts", display_name="Blanket Run", enforce_ssl=True)
+        if address := self.node.try_get_context("alertEmail"):
+            topic.add_subscription(subscriptions.EmailSubscription(address))
+        return topic
 
     @staticmethod
     def _let_start(function: lambda_.Function, reconciler_fn: lambda_.Function) -> None:
