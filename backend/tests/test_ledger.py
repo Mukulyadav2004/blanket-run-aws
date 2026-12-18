@@ -6,10 +6,11 @@ from aws_lambda_powertools.utilities.idempotency.exceptions import IdempotencyVa
 from botocore.exceptions import ClientError
 
 from blanketrun.common.invariants import check
-from blanketrun.common.store import get_client
+from blanketrun.common.store import get_client, get_table
 from blanketrun.ledger import tx
 from blanketrun.ledger.claims import commit_claim
-from blanketrun.ledger.errors import Contention, KeyRequired, NeedFilled, OutOfStock, UnknownItem
+from blanketrun.ledger.deliveries import deliver, pickup
+from blanketrun.ledger.errors import BadState, ClaimNotFound, Contention, KeyRequired, LeaseExpired, NeedFilled, OutOfStock, UnknownItem
 
 STOCK = "STOCK#alpha#BLANKET_WOOL"
 
@@ -141,3 +142,85 @@ def test_a_refused_claim_can_be_retried_with_the_same_key(session, collide):
     result = commit_claim(command(idem_key="k1"))
     assert "replayed" not in result
     assert_invariants(session())
+
+
+def set_claim(claim_id, **fields):
+    for name, value in fields.items():
+        get_table().update_item(
+            Key={"PK": "SESS#abcd1234", "SK": f"CLAIM#{claim_id}"},
+            UpdateExpression="SET #f = :v",
+            ExpressionAttributeNames={"#f": name},
+            ExpressionAttributeValues={":v": value},
+        )
+
+
+def test_pickup_then_deliver(session):
+    claim_id = commit_claim(command(qty=5))["claim"]["claim_id"]
+
+    picked_up = pickup("abcd1234", claim_id, delivery_lease_s=120)
+    items = session()
+    assert picked_up["status"] == items[f"CLAIM#{claim_id}"]["status"] == "PICKED_UP"
+    assert items[f"CLAIM#{claim_id}"]["delivery_due_at"] == picked_up["delivery_due_at"]
+    assert (items[STOCK]["reserved_qty"], items[STOCK]["in_transit_qty"]) == (0, 20)
+    assert_invariants(items)
+
+    assert deliver("abcd1234", claim_id)["status"] == "DELIVERED"
+    items = session()
+    assert (items[STOCK]["in_transit_qty"], items[STOCK]["delivered_qty"]) == (15, 5)
+    need = items["NEED#b#BLANKET_WOOL"]
+    assert (need["pledged_qty"], need["delivered_qty"], need["open_qty"]) == (0, 5, 20)
+    assert_invariants(items)
+
+
+def test_wrong_state_changes_nothing(session):
+    claim_id = commit_claim(command())["claim"]["claim_id"]
+    before = session()
+    with pytest.raises(BadState) as refused:
+        deliver("abcd1234", claim_id)
+    assert refused.value.live == {"status": "CLAIMED"}
+    assert session() == before
+
+    pickup("abcd1234", claim_id, 120)
+    before = session()
+    with pytest.raises(BadState):
+        pickup("abcd1234", claim_id, 120)
+    assert session() == before
+
+    deliver("abcd1234", claim_id)
+    before = session()
+    with pytest.raises(BadState):
+        deliver("abcd1234", claim_id)
+    assert session() == before
+
+
+def test_pickup_after_the_lease_expired(session):
+    claim_id = commit_claim(command())["claim"]["claim_id"]
+    set_claim(claim_id, status="EXPIRED")
+    with pytest.raises(LeaseExpired):
+        pickup("abcd1234", claim_id, 120)
+
+
+def test_an_overdue_claim_can_still_be_delivered(session):
+    set_claim("seed-maya", status="OVERDUE")
+    deliver("abcd1234", "seed-maya")
+    assert_invariants(session())
+
+
+def test_unknown_claim(session):
+    with pytest.raises(ClaimNotFound):
+        pickup("abcd1234", "nope", 120)
+
+
+def test_deliver_refuses_if_the_claim_was_rerouted_in_between(session, monkeypatch):
+    from blanketrun.ledger import deliveries
+
+    real_transact = deliveries.transact
+
+    def reroute_first(items):
+        set_claim("seed-maya", shelter_id="b")
+        return real_transact(items)
+
+    monkeypatch.setattr(deliveries, "transact", reroute_first)
+    with pytest.raises(Contention):
+        deliver("abcd1234", "seed-maya")
+    assert session()["NEED#a#BLANKET_WOOL"]["pledged_qty"] == 15

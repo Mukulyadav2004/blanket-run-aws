@@ -32,3 +32,18 @@ class Contention(LedgerError):
 class KeyRequired(LedgerError):
     code = "KEY_REQUIRED"
     message = "The Idempotency-Key header is required."
+
+
+class ClaimNotFound(LedgerError):
+    code = "CLAIM_NOT_FOUND"
+    message = "There is no such claim in this session."
+
+
+class LeaseExpired(LedgerError):
+    code = "LEASE_EXPIRED"
+    message = "The pickup time ran out, and the stock went back on the board."
+
+
+class BadState(LedgerError):
+    code = "BAD_STATE"
+    message = "The claim's current status does not allow this."

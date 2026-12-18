@@ -30,6 +30,8 @@ ROUTES = [
     Route("POST", "/sessions", "ApiFn"),
     Route("GET", "/sessions/{sid}/board", "ApiFn"),
     Route("POST", "/sessions/{sid}/claims", "ApiFn"),
+    Route("POST", "/sessions/{sid}/claims/{id}/pickup", "ApiFn"),
+    Route("POST", "/sessions/{sid}/claims/{id}/deliver", "ApiFn"),
 ]
 
 CORS_ORIGINS = ["http://localhost:5173"]

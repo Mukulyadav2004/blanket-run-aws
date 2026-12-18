@@ -54,6 +54,8 @@ def test_http_api_routes_and_throttling(template):
         "POST /sessions",
         "GET /sessions/{sid}/board",
         "POST /sessions/{sid}/claims",
+        "POST /sessions/{sid}/claims/{id}/pickup",
+        "POST /sessions/{sid}/claims/{id}/deliver",
     }
     template.has_resource_properties(
         "AWS::ApiGatewayV2::Stage",

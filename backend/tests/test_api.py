@@ -156,3 +156,19 @@ def test_claim_needs_a_volunteer_and_a_session(session):
     assert (status, error["code"]) == (400, "ACTOR_REQUIRED")
     status, error = call("POST", "/sessions/nope0000/claims", body, {"idempotency-key": "k"})
     assert (status, error["code"]) == (404, "SESSION_NOT_FOUND")
+
+
+def test_pickup_and_deliver_routes(session):
+    claim_path = f"/sessions/abcd1234/claims/{claim()[1]['claim']['claim_id']}"
+    status, error = call("POST", f"{claim_path}/deliver")
+    assert (status, error["code"], error["live"]) == (409, "BAD_STATE", {"status": "CLAIMED"})
+
+    status, body = call("POST", f"{claim_path}/pickup")
+    assert (status, body["claim"]["status"]) == (200, "PICKED_UP")
+    assert body["delivery_due_at"] == body["claim"]["delivery_due_at"]
+
+    status, body = call("POST", f"{claim_path}/deliver")
+    assert (status, body["claim"]["status"]) == (200, "DELIVERED")
+
+    status, error = call("POST", "/sessions/abcd1234/claims/nope/pickup")
+    assert (status, error["code"]) == (404, "CLAIM_NOT_FOUND")

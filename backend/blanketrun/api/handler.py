@@ -12,6 +12,7 @@ from blanketrun.common.metrics import count, metrics
 from blanketrun.common.store import get_table, load_session, write_items
 from blanketrun.common.timefmt import utc_now
 from blanketrun.ledger.claims import commit_claim, idempotency_config
+from blanketrun.ledger.deliveries import deliver, pickup
 from blanketrun.scenarios import DEFAULT_SCENARIO, SCENARIOS
 
 logger = Logger()
@@ -74,6 +75,20 @@ def create_claim(sid: str):
         {"claim": result["claim"], "lease_expires_at": result["lease_expires_at"]},
         headers={"X-Idempotent-Replay": "true"} if result.get("replayed") else None,
     )
+
+
+@app.post("/sessions/<sid>/claims/<claim_id>/pickup")
+@tracer.capture_method
+def pickup_claim(sid: str, claim_id: str):
+    claim = pickup(sid, claim_id, int(session_meta(sid)["delivery_lease_s"]))
+    return json_response(200, {"claim": claim, "delivery_due_at": claim["delivery_due_at"]})
+
+
+@app.post("/sessions/<sid>/claims/<claim_id>/deliver")
+@tracer.capture_method
+def deliver_claim(sid: str, claim_id: str):
+    session_meta(sid)
+    return json_response(200, {"claim": deliver(sid, claim_id)})
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)
