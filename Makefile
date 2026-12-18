@@ -2,7 +2,7 @@ VENV   := $(CURDIR)/.venv
 PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
 
-.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web storm-http invariants verify
+.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip storm-http invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -40,9 +40,27 @@ test-backend:
 test-infra:
 	$(PYTHON) -m pytest -q infra/tests
 
-# ALERT_EMAIL=<address> subscribes the coordinator. AWS sends a confirmation link first.
+# Settings of a deploy, from the command line or the environment. docs/DEPLOY.md explains them.
+# One that is left out goes back to its default, so pass the same ones every time.
+OUTPUTS := $(CURDIR)/build/outputs.json
+setting = $(if $($(1)), -c $(2)='$($(1))')
+SETTINGS = $(call setting,WEB_ORIGIN,webOrigin)$(call setting,BEDROCK_MODE,bedrockMode)$(call setting,AI_AVAILABLE,aiAvailable)$(call setting,ALERT_EMAIL,alertEmail)
+
 deploy: build-lambda
-	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never $(if $(ALERT_EMAIL),-c alertEmail=$(ALERT_EMAIL))
+	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never --outputs-file $(OUTPUTS)$(SETTINGS)
+	@$(PYTHON) scripts/stack_outputs.py show --outputs $(OUTPUTS)
+
+# Point production builds of the web app at the stack that was deployed last from this computer.
+web-env:
+	@$(PYTHON) scripts/stack_outputs.py web-env --outputs $(OUTPUTS)
+
+# The web app as a file for Amplify's "Deploy without Git". Amplify wants index.html at the top of the zip.
+web-zip: web-env
+	[ -d web/node_modules ] || npm ci --prefix web
+	cd web && npm run build
+	rm -f build/web.zip
+	cd web/dist && zip -qrX ../../build/web.zip . -x '*.DS_Store'
+	@echo "Ready to upload: build/web.zip"
 
 # Dev server on http://localhost:8787 with in-process DynamoDB. Set PORT to change the port.
 local:

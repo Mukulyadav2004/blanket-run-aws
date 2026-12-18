@@ -1,3 +1,4 @@
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -158,7 +159,11 @@ class BlanketRunStack(Stack):
     def _origins(self) -> list[str]:
         """Where the web app may run. The context value webOrigin is the address of the deployed one."""
         origin = (self.node.try_get_context("webOrigin") or "").rstrip("/")  # browsers send it without the slash
-        return [*CORS_ORIGINS, origin] if origin else CORS_ORIGINS
+        if not origin:
+            return CORS_ORIGINS
+        if not re.fullmatch(r"https?://[^/\s]+", origin):
+            raise ValueError(f"webOrigin must look like https://example.org, not {origin}")
+        return [*CORS_ORIGINS, origin]
 
     def _weather(self, table: dynamodb.Table) -> lambda_.Function:
         # Long enough for two tries at the forecast.

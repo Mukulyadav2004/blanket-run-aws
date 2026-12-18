@@ -210,6 +210,12 @@ def test_a_typo_in_ai_available_is_reported(tmp_path):
         synth(tmp_path, aiAvailable="flase")
 
 
+@pytest.mark.parametrize("origin", ["main.abc.amplifyapp.com", "https://main.abc.amplifyapp.com/board"])
+def test_a_web_origin_that_no_browser_sends_is_reported(tmp_path, origin):
+    with pytest.raises(ValueError, match="webOrigin"):
+        synth(tmp_path, webOrigin=origin)
+
+
 def test_the_web_app_may_call_the_api(template, tmp_path):
     def cors(of):
         [api] = of.find_resources("AWS::ApiGatewayV2::Api").values()

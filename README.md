@@ -31,18 +31,17 @@ make storm-http                                  # the same idea over HTTP
 make web                                         # the web app on http://localhost:5173 (in a second terminal)
 make invariants SID=<sid> LOCAL=1                # check a session of the local server
 
-# once per AWS account
-PATH="$PWD/.venv/bin:$PATH" npx aws-cdk@2 bootstrap aws://<account-id>/ap-south-1
-
-make deploy ALERT_EMAIL=<address>                # build the Lambdas and deploy; prints ApiUrl
-                                                 # ALERT_EMAIL is optional: who gets the coordinator's alerts
+make deploy                                      # build the Lambdas and deploy; first time: see docs/DEPLOY.md
+make web-zip                                     # build/web.zip for Amplify, pointed at the deployed API
 
 curl -X POST "$ApiUrl/sessions"                  # returns {"sid": "..."}
 curl "$ApiUrl/sessions/<sid>/board"
 make invariants SID=<sid>                        # check the stock ledger of a session
 ```
 
-The web app reads these settings when it is built. None of them is needed for local use:
+docs/DEPLOY.md has the first deploy step by step, and all deploy settings.
+
+The web app reads these settings when it is built. `make web-env` writes them to `web/.env.production` from the stack outputs. None of them is needed for local use:
 
 | Setting | Stack output | Without it |
 |---|---|---|
