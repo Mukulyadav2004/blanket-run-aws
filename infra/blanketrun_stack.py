@@ -1,8 +1,10 @@
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
-from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
+from aws_cdk import CfnOutput, Duration, Expiration, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
+from aws_cdk import aws_appsync as appsync
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
@@ -25,6 +27,8 @@ from monitoring import Monitoring
 ROOT = Path(__file__).resolve().parent.parent
 CORE_BUILD = ROOT / "build" / "core"
 AI_BUILD = ROOT / "build" / "ai"
+# AppSync keys live for a year at most. Synth fails once this date is near; then pick a later one.
+EVENTS_KEY_EXPIRES = datetime(2027, 6, 30, tzinfo=UTC)
 sys.path.insert(0, str(ROOT / "backend"))
 
 from blanketrun.common.topology import (  # noqa: E402
@@ -33,6 +37,7 @@ from blanketrun.common.topology import (  # noqa: E402
     CORS_HEADERS,
     CORS_ORIGINS,
     DEFAULT_THROTTLE,
+    EVENTS_NAMESPACE,
     HTTP_FUNCTIONS,
     IDEMPOTENCY_TABLE,
     LEASE_HANDLER,
@@ -93,6 +98,7 @@ class BlanketRunStack(Stack):
             alerts.grant_publish(function)
         lease_workflow = self._lease_workflow(lease_fn)
         router_fn = self._stream_router(table, lease_workflow, reconciler_fn)
+        self._events(router_fn)
         weather_fn = self._weather(table)
 
         http_api = apigw.HttpApi(
@@ -168,6 +174,36 @@ class BlanketRunStack(Stack):
         queue = sqs.Queue(self, f"{source}Dlq", retention_period=Duration.days(14), enforce_ssl=True)
         self._dead_letters[source] = queue
         return queue
+
+    def _events(self, router_fn: lambda_.Function) -> None:
+        """Live updates for open pages. Only the stream router may publish.
+
+        The API key ends up in the web app, so it is public. All it allows is to hear that a board changed.
+        """
+        key, iam_role = appsync.AppSyncAuthorizationType.API_KEY, appsync.AppSyncAuthorizationType.IAM
+        api = appsync.EventApi(
+            self,
+            "Events",
+            api_name="BlanketRunEvents",
+            authorization_config=appsync.EventApiAuthConfig(
+                auth_providers=[
+                    appsync.AppSyncAuthProvider(
+                        authorization_type=key,
+                        api_key_config=appsync.AppSyncApiKeyConfig(
+                            name="web", expires=Expiration.at_date(EVENTS_KEY_EXPIRES)
+                        ),
+                    ),
+                    appsync.AppSyncAuthProvider(authorization_type=iam_role),
+                ],
+                connection_auth_mode_types=[key],
+                default_publish_auth_mode_types=[iam_role],
+                default_subscribe_auth_mode_types=[key],
+            ),
+        )
+        api.add_channel_namespace(EVENTS_NAMESPACE).grant_publish(router_fn)
+        router_fn.add_environment("EVENTS_HOST", api.http_dns)
+        CfnOutput(self, "EventsUrl", value=f"https://{api.http_dns}/event", description="VITE_EVENTS_URL")
+        CfnOutput(self, "EventsKey", value=api.api_keys["web"].attr_api_key, description="VITE_EVENTS_KEY")
 
     def _alerts(self) -> sns.Topic:
         """Emails for the coordinator. The address is given at deploy time, so it never enters the repo."""

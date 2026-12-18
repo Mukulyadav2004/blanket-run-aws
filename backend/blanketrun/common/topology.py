@@ -43,6 +43,8 @@ STREAM_RETRIES = 3
 
 WEATHER_EVERY_MINUTES = 30
 
+EVENTS_NAMESPACE = "sessions"  # pages listen on the channel /sessions/<sid>
+
 AI_PARAMETER = "/blanketrun/ai_enabled"  # the operator's kill switch for AI wording
 
 DEFAULT_THROTTLE = (20, 40)

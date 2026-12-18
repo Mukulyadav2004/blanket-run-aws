@@ -12,7 +12,7 @@ const TABS: { view: View; label: string }[] = [
 const lastUsed: Record<View, string> = { volunteer: 'vol:maya', desk: 'desk:a', judge: 'judge' }
 
 export function Header() {
-  const { actor, offline } = useSession()
+  const { actor, offline, live } = useSession()
   lastUsed[viewOf(actor)] = actor
   return (
     <header className="border-b border-rise">
@@ -22,9 +22,17 @@ export function Header() {
           <h1 className="text-xl font-bold">Blanket Run</h1>
         </div>
         <Tag>Demo data</Tag>
-        {offline && (
+        {offline ? (
           <span role="status" className="text-lamp">
             Reconnecting…
+          </span>
+        ) : (
+          <span
+            className="flex items-center gap-1.5 text-sm text-mist"
+            title={live ? 'Changes show up at once' : 'This page checks for changes every 3 seconds'}
+          >
+            <i className={`size-2 rounded-full ${live ? 'bg-paper' : 'border border-mist'}`} />
+            {live ? 'Live' : 'Polling'}
           </span>
         )}
         <div className="hidden md:block">

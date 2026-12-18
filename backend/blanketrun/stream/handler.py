@@ -2,6 +2,7 @@
 
 from aws_lambda_powertools import Logger, Tracer
 
+from blanketrun.common import ports
 from blanketrun.common.metrics import count, metrics
 from blanketrun.stream.router import route
 
@@ -14,11 +15,24 @@ tracer = Tracer()
 @metrics.log_metrics
 def handler(event, context):
     count("StreamRecords", len(event["Records"]))
+    changed, failures = set(), []
     for record in event["Records"]:
         try:
-            route(record)
+            changed.add(route(record))
         except Exception:
             logger.exception("Stream record failed")
             # Lambda delivers everything from this record on again, so there is no point in going on.
-            return {"batchItemFailures": [{"itemIdentifier": record["dynamodb"]["SequenceNumber"]}]}
-    return {"batchItemFailures": []}
+            failures = [{"itemIdentifier": record["dynamodb"]["SequenceNumber"]}]
+            break
+    _tell_pages(changed - {None})
+    return {"batchItemFailures": failures}
+
+
+def _tell_pages(sids: set[str]) -> None:
+    """One event per session and batch: a storm is one refresh, not fifty."""
+    for sid in sids:
+        try:
+            ports.publish(sid)
+        except Exception:
+            count("PublishFailed")
+            logger.exception("Publish failed; pages will catch up on their next poll", extra={"sid": sid})

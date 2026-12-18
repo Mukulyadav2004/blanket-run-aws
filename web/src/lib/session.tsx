@@ -1,9 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api, plainMessage } from './api'
+import { eventsConfig, listen } from './live'
 import { readParam, writeParam } from './persona'
 import type { Board } from './types'
 
 const POLL_MS = 3000
+/** While events arrive, polling only covers what they do not announce, such as the weather. */
+const LIVE_POLL_MS = 15_000
+/** Events come in bursts. Read the board once per burst. */
+const GATHER_MS = 250
 
 interface SessionState {
   sid: string
@@ -14,6 +19,8 @@ interface SessionState {
   refresh: () => Promise<Board>
   /** The last poll failed. The board shown may be behind. */
   offline: boolean
+  /** Changes arrive by themselves. Otherwise the page polls. */
+  live: boolean
   /** Server time minus this device's time. */
   clockOffset: number
 }
@@ -51,6 +58,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
+  const [live, setLive] = useState(false)
   const clockOffset = useRef(-Infinity)
   const latest = useRef(0)
   const shown = useRef(0)
@@ -74,6 +82,28 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
     return fresh
   }, [sid, actor])
 
+  const latestLoad = useRef(load)
+  latestLoad.current = load
+  useEffect(() => {
+    const config = eventsConfig()
+    if (!sid || !config) return
+    let gathering: ReturnType<typeof setTimeout> | undefined
+    const stop = listen(config, sid, {
+      onStatus: setLive,
+      onChange: () => {
+        gathering ??= setTimeout(() => {
+          gathering = undefined
+          if (!document.hidden) latestLoad.current().catch(setError) // a hidden page reads the board when it is shown
+        }, GATHER_MS)
+      },
+    })
+    return () => {
+      stop()
+      clearTimeout(gathering)
+      setLive(false)
+    }
+  }, [sid])
+
   useEffect(() => {
     if (sid) return
     let cancelled = false
@@ -92,7 +122,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
     let stopped = false
     const poll = async () => {
       if (!document.hidden) await load().catch((reason) => !stopped && setError(reason))
-      if (!stopped) timer = setTimeout(poll, POLL_MS)
+      if (!stopped) timer = setTimeout(poll, live ? LIVE_POLL_MS : POLL_MS)
     }
     const onVisible = () => {
       if (!document.hidden) load().catch(setError)
@@ -104,14 +134,15 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [sid, load, attempt])
+    // Reads the board at once when the connection comes or goes, so nothing in between is missed.
+  }, [sid, load, attempt, live])
 
   const state = useMemo(
     () =>
       sid && board
-        ? { sid, board, actor, setActor, refresh: load, offline: error !== null, clockOffset: clockOffset.current }
+        ? { sid, board, actor, setActor, refresh: load, offline: error !== null, live, clockOffset: clockOffset.current }
         : null,
-    [sid, board, actor, setActor, load, error],
+    [sid, board, actor, setActor, load, error, live],
   )
 
   if (error instanceof ApiError && error.code === 'SESSION_NOT_FOUND') {

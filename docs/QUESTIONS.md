@@ -2,7 +2,7 @@
 
 - **T10, audit:** the task says "audit" without a shape. Assumed: one `AUDIT#<time>#<claim>#<action>` row (entity_type AUDIT) in the session partition, written in the same transaction as the change. The board and the stream router ignore these rows.
 - **T10, missing claim:** if the claim no longer exists (for example after a session reset), LeaseFn returns status `GONE` and the workflow ends normally.
-- **T12, publish hook:** it does nothing until T23 adds AppSync Events; a failure in it never fails the record.
+- **T12, publish hook:** a failure in it never fails the record.
 - **T12, start of the stream:** the mapping starts at TRIM_HORIZON, so claims made while the first deployment finishes still get a lease.
 - **T14, proposal id:** the id is a hash of (sid, claim_id, need.version), as specified. When a target fills up, the reconciler runs again for the same need.version, and that id is taken. Assumed: after n superseded proposals, n is added to the hash, so the first id is unchanged and retries stay deterministic.
 - **T14, no repeat:** a claim whose proposal was declined or expired is not proposed again until the shelter desk edits the need again.
@@ -25,6 +25,8 @@
 - **T24, what sends an email:** a late delivery, a claim timer that failed, and a surplus that no other shelter can take. An expired pickup sends nothing, because the stock goes back by itself. Simulated claims never send one. An email that cannot be sent is logged and counted (`AlertFailed`), and the work goes on.
 - **T24, address:** `make deploy ALERT_EMAIL=...` subscribes the coordinator. The address is never stored in the repo. Without it, later deploys remove the subscription.
 - **T26, alarms:** one per dead-letter queue (stream router, reconciler, weather schedule), one for a failed lease workflow, and one when no forecast was stored for an hour. All go to the coordinator's SNS topic. The weather alarm may go off once right after the first deploy, until the first forecast is stored.
+- **T23, event content:** an event only says that a session's board changed, and the page then reads the board. The stream router sends one event per session and batch. While live, pages still poll every 15 seconds.
+- **T23, key:** the web app needs `VITE_EVENTS_KEY` besides `VITE_EVENTS_URL`; with either one missing it polls. The key is public by design and can only listen. It expires on 2027-06-30. Someone with the key could listen to every session, but would only learn that something changed.
 
 ## Decided (Fri 18 Dec)
 

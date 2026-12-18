@@ -1,3 +1,4 @@
+import io
 import json
 
 import boto3
@@ -114,6 +115,55 @@ def test_a_failed_publish_does_not_fail_the_record(calls, monkeypatch):
     monkeypatch.setattr(ports, "publish", broken)
     assert run(record("INSERT", CLAIM)) == []
     assert len(made_by(calls, "start_lease")) == 1
+
+
+def test_one_event_per_session_and_batch(calls):
+    other = {**NEED, "PK": "SESS#other000"}
+    run(record("MODIFY", NEED, NEED), record("MODIFY", CLAIM, CLAIM), record("MODIFY", other, other))
+    assert sorted(made_by(calls, "publish")) == [("abcd1234",), ("other000",)]
+
+
+def test_records_before_a_failure_are_still_published(calls, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("throttled")
+
+    monkeypatch.setattr(ports, "start_lease", broken)
+    assert run(record("MODIFY", NEED, NEED), record("INSERT", CLAIM, number="2")) == ["2"]
+    assert made_by(calls, "publish") == [("abcd1234",)]
+
+
+@pytest.fixture
+def appsync(monkeypatch):
+    """Answer the HTTP call to AppSync Events and return the requests it got."""
+    requests, answer = [], {"successful": [{}], "failed": []}
+    monkeypatch.setenv("EVENTS_HOST", "abc.appsync-api.ap-south-1.amazonaws.com")
+    monkeypatch.setenv("AWS_REGION", "ap-south-1")
+
+    def urlopen(request, timeout):
+        requests.append(request)
+        return io.BytesIO(json.dumps(answer).encode())
+
+    monkeypatch.setattr(ports.urllib.request, "urlopen", urlopen)
+    return requests, answer
+
+
+def test_publish_sends_a_signed_event_without_data(appsync):
+    [request], _ = ports.publish("abcd1234") or appsync
+    assert request.full_url == "https://abc.appsync-api.ap-south-1.amazonaws.com/event"
+    assert json.loads(request.data) == {"channel": "/sessions/abcd1234", "events": ['{"changed": true}']}
+    assert "/ap-south-1/appsync/aws4_request" in request.get_header("Authorization")
+
+
+def test_a_refused_event_is_an_error(appsync):
+    appsync[1]["failed"] = [{"errorCode": 403}]
+    with pytest.raises(RuntimeError, match="403"):
+        ports.publish("abcd1234")
+
+
+def test_without_an_events_api_publish_does_nothing(appsync, monkeypatch):
+    monkeypatch.delenv("EVENTS_HOST")
+    ports.publish("abcd1234")
+    assert appsync[0] == []
 
 
 @pytest.fixture

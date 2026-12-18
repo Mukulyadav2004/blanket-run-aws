@@ -49,7 +49,7 @@ Each task is self-contained: files + definition of done (DoD).
 - [ ] HUMAN H5 Amplify deploy + stranger test.
 
 ## Block F: reach (cut order if late: T26, T25, T24, T23)
-- [ ] T23 AppSync Events + polling fallback + Live/Polling badge.
+- [x] T23 AppSync Events + polling fallback + Live/Polling badge.
 - [x] T24 SNS coordinator alerts (none for simulated claims).
 - [x] T25 WeatherFn + Scheduler + Code Frost banner + multiplier.
 - [x] T26 CloudWatch dashboard + DLQ + weather alarms.

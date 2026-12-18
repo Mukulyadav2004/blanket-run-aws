@@ -11,7 +11,7 @@ export function FrostBanner() {
       ? 'A night outside is dangerous.'
       : 'No Code Frost. It starts when the night falls to 10 °C or below.'
   return (
-    <section id="weather" aria-label="Tonight’s weather" className={code_frost ? 'bg-paper text-night' : 'bg-rise'}>
+    <section id="weather" aria-label="Tonight’s weather" className={code_frost ? 'bg-paper text-night' : 'border-b border-line bg-rise'}>
       <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-2.5 sm:gap-5 sm:py-3">
         {known && (
           <p className="text-4xl leading-none font-bold whitespace-nowrap tabular-nums sm:text-5xl">{low_c} °C</p>

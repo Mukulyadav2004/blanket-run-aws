@@ -41,3 +41,10 @@ curl -X POST "$ApiUrl/sessions"                  # returns {"sid": "..."}
 curl "$ApiUrl/sessions/<sid>/board"
 make invariants SID=<sid>                        # check the stock ledger of a session
 ```
+
+The web app reads these settings when it is built. None of them is needed for local use:
+
+| Setting | Stack output | Without it |
+|---|---|---|
+| `VITE_API_URL` | `ApiUrl` | `http://localhost:8787` |
+| `VITE_EVENTS_URL`, `VITE_EVENTS_KEY` | `EventsUrl`, `EventsKey` | The page polls every 3 seconds and says "Polling" instead of "Live" |

@@ -41,3 +41,9 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 - `npm run screenshots` (in `web/`, with `make local` and `make web` running) opens every view at 390 px and 1280 px, plays the whole story from a fresh session with one click, and fails on a console error, a sideways scroll or a story that does not finish. It passed. The story takes about two minutes, of which one minute is the real pickup lease.
 - The storm's latency figures in local mode say nothing about AWS: local mode runs one AWS call at a time.
 - H5 (Amplify deploy and stranger test) is deferred. The views have been checked only in Chromium, not on a real phone.
+
+## Block F, not yet seen on AWS (Fri 18 Dec)
+
+- Local mode prints the coordinator's emails to the server log, reads the real Open-Meteo, and always polls. The SNS topic, the schedule, the alarms, the dashboard and AppSync Events are covered only by CDK assertions and unit tests.
+- After the first deploy, check: the SNS confirmation email, a stored forecast (the banner shows a temperature), the "Live" badge, and that a claim in one browser shows up in another at once.
+- The forecast for the night of 18 December is far above 10 °C, so the live banner does not show Code Frost.

@@ -9,12 +9,15 @@ logger = Logger()
 _deserializer = TypeDeserializer()
 
 
-def route(record: dict) -> None:
-    """Handle one stream record. An exception means: deliver it again. Handling it twice is harmless."""
+def route(record: dict) -> str | None:
+    """Handle one stream record and return the session that changed.
+
+    An exception means: deliver it again. Handling it twice is harmless.
+    """
     change = record["dynamodb"]
     new = _plain(change.get("NewImage"))
     if not new:
-        return  # a deletion, for example by TTL
+        return None  # a deletion, for example by TTL
     old = _plain(change.get("OldImage"))
     sid = new["PK"].split("#", 1)[1]
 
@@ -25,10 +28,7 @@ def route(record: dict) -> None:
         logger.info("Lease started" if started else "Lease was already started", extra=workflow_input)
     if _is_new_surplus(record["eventName"], old, new):
         ports.start_reconcile({"sid": sid, "shelter_id": new["shelter_id"], "sku": new["sku"]})
-    try:
-        ports.publish(sid, new["entity_type"], new["SK"])
-    except Exception:
-        logger.exception("Publish failed; pages will catch up on their next poll")
+    return sid
 
 
 def _is_new_claim(event_name: str, new: dict) -> bool:

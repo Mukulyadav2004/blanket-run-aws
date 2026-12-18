@@ -224,3 +224,18 @@ def test_the_weather_is_fetched_every_half_hour(template):
     ]
     actions = [statement["Action"] for statement in policy["Statement"] if "dynamodb" in json.dumps(statement)]
     assert actions == ["dynamodb:PutItem"]
+
+
+def test_pages_may_only_listen_and_only_the_router_may_publish(template):
+    [api] = template.find_resources("AWS::AppSync::Api").values()
+    config = api["Properties"]["EventConfig"]
+    assert config["ConnectionAuthModes"] == config["DefaultSubscribeAuthModes"] == [{"AuthType": "API_KEY"}]
+    assert config["DefaultPublishAuthModes"] == [{"AuthType": "AWS_IAM"}]
+    [namespace] = template.find_resources("AWS::AppSync::ChannelNamespace").values()
+    assert namespace["Properties"]["Name"] == "sessions"
+    assert not {"PublishAuthModes", "SubscribeAuthModes"} & set(namespace["Properties"])  # the defaults apply
+    assert functions_allowed_to(template, "appsync:EventPublish") == {"StreamRouterFn"}
+
+
+def test_the_web_app_gets_its_events_settings_from_the_outputs(template):
+    assert {"ApiUrl", "EventsUrl", "EventsKey"} <= set(template.find_outputs("*"))
