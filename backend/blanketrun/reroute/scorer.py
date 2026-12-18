@@ -13,7 +13,7 @@ MAX_HUB_DISTANCE_KM = 10.0
 STALE_AFTER = timedelta(hours=4)
 
 SEVERITY_WEIGHT = {"CRITICAL": 2.0, "NORMAL": 1.0}
-CODE_FROST_FACTOR = 1.5
+CODE_FROST_FACTOR = 1.5  # for CRITICAL shelters only, so a freezing night justifies a longer detour to them
 STALE_FACTOR = 0.5
 
 
@@ -53,7 +53,7 @@ def rank_options(
         detour_km = max(0.0, hub_km - source_km)
         stale = now - datetime.fromisoformat(shelter["need_updated_at"]) > STALE_AFTER
         weight = SEVERITY_WEIGHT[shelter["severity"]]
-        if code_frost:
+        if code_frost and shelter["severity"] == "CRITICAL":
             weight *= CODE_FROST_FACTOR
         if stale:
             weight *= STALE_FACTOR

@@ -3,6 +3,7 @@ import json
 import threading
 import urllib.error
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -115,6 +116,21 @@ def test_code_frost_multiplies_the_score_and_unavailable_weather_does_not(sessio
     assert proposal["code_frost"] is (factor == 1.5)
     base = 15 * 2 / (float(proposal["detour_km"]) + 1)
     assert float(proposal["score"]) == pytest.approx(base * factor, rel=0.01)
+
+
+@pytest.mark.parametrize(("cold_wave", "target"), [(False, "c"), (True, "b")])
+def test_code_frost_can_change_the_suggested_shelter(session, cold_wave, target):
+    """Hadapsar moves next to the hub. Only a cold wave makes critical Swargate, further away, the better choice."""
+    save_low("pune", 17.4, utc_now())
+    set_switch(SID, "cold_wave", cold_wave)
+    for sk, lat, lon in (("SHELTER#c", "18.5167", "73.8411"), ("SHELTER#b", "18.4850", "73.8411")):
+        get_table().update_item(
+            Key={"PK": f"SESS#{SID}", "SK": sk},
+            UpdateExpression="SET lat = :lat, lon = :lon",
+            ExpressionAttributeValues={":lat": Decimal(lat), ":lon": Decimal(lon)},
+        )
+    set_need(SID, "c", SKU, 15)
+    assert propose()["to_shelter"] == target
 
 
 def test_the_local_schedule_runs_at_once_survives_an_error_and_stops():

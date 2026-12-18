@@ -26,6 +26,7 @@ NUMBER = re.compile(r"\d+(?:\.\d+)?")
 SYSTEM_PROMPT = (
     "You are Blanket Run's winter dispatch assistant. Choose ONE option by its index. "
     "Prefer shelters marked CRITICAL and short detours. "
+    "If code_frost is true, tonight is dangerously cold, and a CRITICAL shelter is worth a longer detour. "
     "Name only the shelter you chose and, if useful, the one the volunteer is leaving. "
     "Use only numbers that appear in its option. "
     "Write the volunteer message in friendly Hinglish, under 200 characters. "
@@ -62,6 +63,7 @@ def plan_reroute(
     qty: int,
     source_name: str,
     shelter_names: set[str],
+    code_frost: bool,
     session_flag: bool,
     seconds: float,
 ) -> Plan:
@@ -70,7 +72,7 @@ def plan_reroute(
         try:
             if not (session_flag and _kill_switch_allows()):
                 raise Rejected("kill_switch", "AI is switched off")
-            answer = _within(seconds, lambda: _ask(options, sku, qty, source_name))
+            answer = _within(seconds, lambda: _ask(options, sku, qty, source_name, code_frost))
             _check(answer, options, qty, shelter_names - {source_name})
             return Plan(answer.choice, answer.rationale, answer.volunteer_message, "BEDROCK_NOVA")
         except Exception as error:
@@ -113,7 +115,7 @@ def _kill_switch_allows() -> bool:
         return False
 
 
-def _ask(options: list[Option], sku: str, qty: int, source_name: str) -> Wording:
+def _ask(options: list[Option], sku: str, qty: int, source_name: str, code_frost: bool) -> Wording:
     choices = [
         {
             "index": index,
@@ -126,7 +128,13 @@ def _ask(options: list[Option], sku: str, qty: int, source_name: str) -> Wording
         for index, option in enumerate(options)
     ]
     prompt = json.dumps(
-        {"item": ITEM_WORDS.get(sku, "items"), "qty": qty, "leaving": source_name, "options": choices},
+        {
+            "item": ITEM_WORDS.get(sku, "items"),
+            "qty": qty,
+            "leaving": source_name,
+            "code_frost": code_frost,
+            "options": choices,
+        },
         ensure_ascii=False,
     )
     return _build_agent()(prompt, structured_output_model=Wording).structured_output

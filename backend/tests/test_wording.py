@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import threading
@@ -45,13 +46,14 @@ def model(monkeypatch):
     return fake
 
 
-def plan(session_flag=True, seconds=10, options=(SWARGATE, HADAPSAR)):
+def plan(session_flag=True, seconds=10, options=(SWARGATE, HADAPSAR), code_frost=False):
     return plan_reroute(
         list(options),
         sku="BLANKET_WOOL",
         qty=15,
         source_name="Shivajinagar Night Shelter",
         shelter_names=NAMES,
+        code_frost=code_frost,
         session_flag=session_flag,
         seconds=seconds,
     )
@@ -62,6 +64,13 @@ def test_a_valid_answer_is_used(model):
     assert (result.choice, result.source) == (0, "BEDROCK_NOVA")
     assert result.volunteer_message == model.reply.volunteer_message
     assert '"shelter_id"' not in model.prompts[0]
+
+
+def test_the_model_is_told_about_code_frost(model):
+    for code_frost in (True, False):
+        plan(code_frost=code_frost)
+        assert json.loads(model.prompts[-1])["code_frost"] is code_frost
+    assert "code_frost" in wording.SYSTEM_PROMPT
 
 
 def test_the_model_may_prefer_another_option(model):

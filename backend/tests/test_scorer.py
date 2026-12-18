@@ -59,9 +59,12 @@ def test_stale_need_halves_the_score_and_is_flagged():
     assert options["stale"].score == pytest.approx(options["fresh"].score / 2)
 
 
-def test_code_frost_raises_every_score():
-    calm, frost = rank(shelter("a", km=1))["a"], rank(shelter("a", km=1), code_frost=True)["a"]
-    assert frost.score == pytest.approx(calm.score * 1.5)
+def test_code_frost_sends_blankets_further_to_a_critical_shelter():
+    near, critical = shelter("near", km=1), shelter("critical", km=3.5, severity="CRITICAL")  # 1.5 km extra
+    calm, frost = rank(near, critical), rank(near, critical, code_frost=True)
+    assert (list(calm), list(frost)) == (["near", "critical"], ["critical", "near"])
+    assert frost["critical"].score == pytest.approx(calm["critical"].score * 1.5)
+    assert frost["near"].score == calm["near"].score
 
 
 def test_equal_scores_have_a_stable_order():
