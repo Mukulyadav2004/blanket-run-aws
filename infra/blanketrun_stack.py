@@ -310,6 +310,7 @@ class BlanketRunStack(Stack):
         router_fn = self._function("StreamRouterFn", STREAM_HANDLER, memory_mb=512, timeout_s=30)
         router_fn.add_environment("LEASE_STATE_MACHINE_ARN", lease_workflow.state_machine_arn)
         lease_workflow.grant_start_execution(router_fn)
+        table.grant(router_fn, "dynamodb:Query")  # to find surplus elsewhere when a shelter can take more
         self._let_start(router_fn, reconciler_fn)
         dead_letters = self._dead_letter_queue("StreamRouter")
         router_fn.add_event_source(

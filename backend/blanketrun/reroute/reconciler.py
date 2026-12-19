@@ -30,11 +30,11 @@ MAX_OPTIONS = 3
 AI_SECONDS = 10  # for all claims of one run together, well within the Lambda timeout
 
 
-def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
+def reconcile(sid: str, shelter_id: str, sku: str, quiet: bool = False) -> list[str]:
     """Propose a reroute for each claim that is too much for the shelter. Return the new proposal ids.
 
     Safe to repeat and to run twice at once: a claim never has two live proposals, and proposal ids are
-    deterministic.
+    deterministic. With quiet=True, the coordinator gets no email about a claim that still fits nowhere.
     """
     items = load_session(get_table(), sid)
     if not items:
@@ -60,7 +60,8 @@ def reconcile(sid: str, shelter_id: str, sku: str) -> list[str]:
         options = session.options_for(claim)[:MAX_OPTIONS]
         if not options:
             logger.warning("No shelter can take this claim", extra={"sid": sid, "claim_id": claim["claim_id"]})
-            alerts.nowhere_to_go(sid, claim, session.shelters[shelter_id]["name"])
+            if not quiet:
+                alerts.nowhere_to_go(sid, claim, session.shelters[shelter_id]["name"])
             continue
         plan = plan_reroute(
             options,

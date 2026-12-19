@@ -8,6 +8,7 @@ from botocore.stub import Stubber
 from blanketrun.common import ports
 from blanketrun.common.store import to_attributes
 from blanketrun.local.app import LambdaContext
+from blanketrun.stream import router
 from blanketrun.stream.handler import handler
 
 PK = "SESS#abcd1234"
@@ -92,6 +93,37 @@ def test_only_a_desk_edit_with_surplus_starts_a_reconcile(calls, event_name, old
     if expected:
         event = {"sid": "abcd1234", "shelter_id": "a", "sku": "BLANKET_WOOL"}
         assert reconciles == [(event,)]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "opened"),
+    [
+        ({"open_qty": 10}, {"open_qty": 20}, True),  # the desk asks for more, or a claim expired
+        ({"open_qty": -15}, {"open_qty": 5}, True),
+        ({"open_qty": -15}, {"open_qty": 0}, False),  # its surplus left, but it needs nothing
+        ({"open_qty": 10}, {"open_qty": 5}, False),
+        ({"open_qty": 90, "shelter_id": "storm-1"}, {"open_qty": 91, "shelter_id": "storm-1"}, False),
+    ],
+)
+def test_more_room_somewhere_helps_shelters_with_surplus(calls, monkeypatch, old, new, opened):
+    others = [
+        {**NEED, "shelter_id": "full", "open_qty": -15},
+        {**NEED, "shelter_id": "other-item", "open_qty": -3, "sku": "JACKET_CHILD"},
+        {**NEED, "shelter_id": "c"},
+        CLAIM,
+    ]
+    monkeypatch.setattr(router, "load_session", lambda _table, sid: others)
+    run(record("MODIFY", {**NEED, **new}, {**NEED, **old}))
+    event = {"sid": "abcd1234", "shelter_id": "full", "sku": "BLANKET_WOOL", "quiet": True}
+    assert made_by(calls, "start_reconcile") == ([(event,)] if opened else [])
+
+
+@pytest.mark.parametrize(("status", "reconciles"), [("DECLINED", 1), ("ACCEPTED", 0), ("SUPERSEDED", 0)])
+def test_a_declined_proposal_frees_the_room_it_had_taken(calls, monkeypatch, status, reconciles):
+    monkeypatch.setattr(router, "load_session", lambda _table, sid: [{**NEED, "open_qty": -15}])
+    proposal = {"PK": PK, "SK": "REROUTE#r", "entity_type": "REROUTE", "status": "PROPOSED", "sku": NEED["sku"]}
+    run(record("MODIFY", {**proposal, "status": status}, proposal))
+    assert len(made_by(calls, "start_reconcile")) == reconciles
 
 
 def test_a_failed_start_reports_that_record_and_stops(calls, monkeypatch):

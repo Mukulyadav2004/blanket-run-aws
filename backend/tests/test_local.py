@@ -258,3 +258,35 @@ def test_need_met_leads_to_a_proposal_by_itself(app):
     response = app.request("POST", f"{path}/decline", {"X-Actor": "vol:maya"})
     assert (response.status, json.loads(response.body)["code"]) == (409, "PROPOSAL_CLOSED")
     assert app.request("POST", f"/sessions/{sid}/reroutes/nope/accept").status == 404
+
+
+def test_stranded_blankets_move_once_another_shelter_needs_more(app, caplog):
+    caplog.set_level(logging.INFO)
+    """Maya's 15 fit nowhere, until Hadapsar raises its need from 10 to 20."""
+    sid = app.seed()
+
+    def board():
+        return json.loads(app.request("GET", f"/sessions/{sid}/board").body)
+
+    def ask_for(shelter_id, qty):
+        path = f"/sessions/{sid}/shelters/{shelter_id}/needs/BLANKET_WOOL"
+        assert app.request("PUT", path, body=json.dumps({"requested_qty": qty})).status == 200
+
+    def wait_for(done):
+        give_up = time.monotonic() + 10
+        while not done():
+            assert time.monotonic() < give_up
+            time.sleep(0.1)
+
+    ask_for("b", 0)
+    ask_for("a", 0)
+    wait_for(lambda: caplog.text.count("No shelter can take this claim") == 1)
+    ask_for("c", 12)  # more room, but still not enough
+    wait_for(lambda: caplog.text.count("No shelter can take this claim") == 2)
+    assert board()["reroutes"] == []
+
+    ask_for("c", 20)
+    wait_for(lambda: board()["reroutes"])
+    [proposal] = board()["reroutes"]
+    assert (proposal["claim_id"], proposal["from_shelter"], proposal["to_shelter"]) == ("seed-maya", "a", "c")
+    assert caplog.text.count("Subject:") == 1  # the coordinator is not told twice

@@ -272,6 +272,10 @@ def test_the_web_app_may_call_the_api(template, tmp_path):
     assert deployed["AllowOrigins"] == ["http://localhost:5173", "https://main.abc.amplifyapp.com"]
 
 
+def test_the_router_may_read_the_table(template):
+    assert "StreamRouterFn" in functions_allowed_to(template, "dynamodb:Query")
+
+
 def synth(tmp_path, **context):
     (tmp_path / "placeholder.py").write_text("")
     env = cdk.Environment(account="123456789012", region="ap-southeast-2")
