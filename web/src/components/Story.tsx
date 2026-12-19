@@ -17,6 +17,7 @@ export function Story() {
   const { sid, board, refresh, setActor } = useSession()
   const [phase, setPhase] = useState<Phase>('idle')
   const [caption, setCaption] = useState<Caption>({ step: 1, text: '' })
+  const [played, setPlayed] = useState('')
   const look = useRef(refresh)
   look.current = refresh
   const bar = useStoryBar()
@@ -32,7 +33,7 @@ export function Story() {
     setPhase('playing')
     setCaption({ step: 1, text: 'Getting ready…' })
     try {
-      await playStory({
+      const round = await playStory({
         sid,
         look: async () => {
           check()
@@ -52,7 +53,9 @@ export function Story() {
         sleep: (ms) => pause(ms, signal),
         signal,
       })
-      if (!signal.aborted) setPhase('done')
+      if (signal.aborted) return
+      setPlayed(round)
+      setPhase('done')
     } catch (error) {
       if (signal.aborted) return
       setCaption((last) => ({ step: last.step, text: plainMessage(error) }))
@@ -68,7 +71,8 @@ export function Story() {
     setPhase('idle')
   }
 
-  if (phase === 'idle') {
+  // The last words are about the round that was played. Another page may have started the board over since.
+  if (phase === 'idle' || (phase === 'done' && board.round_id !== played)) {
     return (
       <div className="border-b border-rise">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">

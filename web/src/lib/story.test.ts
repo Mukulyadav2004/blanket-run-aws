@@ -9,6 +9,7 @@ const at = (seconds: number) => new Date(Date.UTC(2026, 11, 18, 12, 0, seconds))
 function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
   const board = {
     round_id: 'r1',
+    server_time: at(0),
     storm: used ? {} : null,
     reroutes: [],
     claims: [
@@ -20,6 +21,7 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
     shelters: [
       { shelter_id: 'a', name: 'Shelter A', severity: 'NORMAL' },
       { shelter_id: 'b', name: 'Shelter B', severity: 'CRITICAL' },
+      { shelter_id: 'c', name: 'Shelter C', severity: 'NORMAL' },
     ],
     needs: [
       { shelter_id: 'a', sku: 'BLANKET_WOOL', open_qty: 5, requested_qty: 20, delivered_qty: 0, version: 1 },
@@ -61,22 +63,23 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
       log.push('van')
       const status = viewerAnswers || 'PROPOSED'
       board.reroutes.push({
-        reroute_id: 'r', claim_id: 'seed-maya', volunteer_id: 'vol:maya', from_shelter: 'a', to_shelter: 'b', sku: 'BLANKET_WOOL', qty: 15, status,
+        reroute_id: 'r', claim_id: 'seed-maya', volunteer_id: 'vol:maya', from_shelter: 'a', to_shelter: 'b', sku: 'BLANKET_WOOL', qty: 15, status, expires_at: at(300),
       } as never)
       return {}
     }),
-    accept: vi.fn(async () => {
-      if (board.reroutes[0]!.status !== 'PROPOSED') throw new ApiError('PROPOSAL_CLOSED', 'Already answered.')
+    accept: vi.fn(async (_sid: string, _actor: string, id: string) => {
+      const proposal = board.reroutes.find((r) => r.reroute_id === id)!
+      if (proposal.status !== 'PROPOSED') throw new ApiError('PROPOSAL_CLOSED', 'Already answered.')
       log.push('accept')
-      board.reroutes[0]!.status = 'ACCEPTED'
-      board.claims[0]!.shelter_id = 'b'
+      proposal.status = 'ACCEPTED'
+      board.claims[0]!.shelter_id = proposal.to_shelter
       return {}
     }),
     deliver: vi.fn(async () => {
       if (board.claims[0]!.status === 'DELIVERED') throw new ApiError('WRONG_STATUS', 'Already delivered.')
       log.push('deliver')
       board.claims[0]!.status = 'DELIVERED'
-      return {}
+      return { claim: { ...board.claims[0]! } }
     }),
   }
   const play = () =>
@@ -175,4 +178,71 @@ test('a viewer who answers the card first is not overruled', async () => {
   expect(api.accept).not.toHaveBeenCalled()
   expect(said.some((c) => c.text.includes('said no'))).toBe(true)
   expect(said.at(-1)!.text).toContain('delivered to Shelter A')
+})
+
+const lastWords = (said: Caption[]) => said.filter((c) => c.text.includes('accounted for')).map((c) => c.text)
+
+test('the last words name the shelter in the answer to the delivery, not the one Maya was heading for before', async () => {
+  const { play, said, api, board } = theatre()
+  const deliver = api.deliver.getMockImplementation()!
+  api.deliver.mockImplementation(async () => {
+    board.claims[0]!.shelter_id = 'c' // rerouted once more, just before the tap
+    return deliver()
+  })
+  await play()
+  expect(lastWords(said)).toEqual([expect.stringContaining('15 blankets delivered to Shelter C')])
+  expect(board.claims[0]!.status).toBe('DELIVERED')
+})
+
+test('Maya answers every open proposal before the delivery', async () => {
+  const { play, said, log, api, board } = theatre()
+  const accept = api.accept.getMockImplementation()!
+  api.accept.mockImplementationOnce(async (...call) => {
+    const answer = await accept(...call)
+    board.reroutes.push({ ...board.reroutes[0]!, reroute_id: 'r2', from_shelter: 'b', to_shelter: 'c', status: 'PROPOSED' })
+    return answer
+  })
+  await play()
+  expect(log.slice(-4)).toEqual(['accept', 'accept', 'deliver', 'show judge'])
+  expect(board.reroutes.map((r) => r.status)).toEqual(['ACCEPTED', 'ACCEPTED'])
+  expect(lastWords(said)).toEqual([expect.stringContaining('delivered to Shelter C')])
+})
+
+test.each(['NOT_YOUR_CLAIM', 'BAD_STATE', 'CONTENTION'])('a delivery refused with %s stops the story', async (code) => {
+  const { play, said, api } = theatre()
+  api.deliver.mockRejectedValue(new ApiError(code, 'The delivery was refused.'))
+  await expect(play()).rejects.toThrow('The delivery was refused.')
+  expect(lastWords(said)).toEqual([])
+})
+
+test('the story ends well only if the delivery that was on the road from the start is DELIVERED on the board', async () => {
+  const { play, said, api, board } = theatre()
+  await play()
+  expect(board.claims.find((c) => c.claim_id === 'seed-maya')!.status).toBe('DELIVERED')
+
+  const broken = theatre()
+  broken.api.deliver.mockImplementation(async () => ({ claim: { ...broken.board.claims[0]!, status: 'DELIVERED' } }) as never)
+  await expect(broken.play()).rejects.toThrow('not marked as delivered')
+  expect(lastWords(broken.said)).toEqual([])
+  expect(lastWords(said)).toHaveLength(1)
+  expect(api.deliver).toHaveBeenCalledTimes(1)
+})
+
+test('a proposal whose shelter filled up is not told as a no from Maya', async () => {
+  const { play, said, api, board } = theatre()
+  api.accept.mockImplementationOnce(async () => {
+    board.reroutes[0]!.status = 'SUPERSEDED'
+    board.reroutes.push({ ...board.reroutes[0]!, reroute_id: 'r2', to_shelter: 'c', status: 'PROPOSED' })
+    throw new ApiError('TARGET_FILLED', 'That shelter has enough now.')
+  })
+  await play()
+  expect(said.some((c) => c.text.includes('said no'))).toBe(false)
+  expect(lastWords(said)).toEqual([expect.stringContaining('delivered to Shelter C')])
+})
+
+test('a storm that does not add up stops the story', async () => {
+  const { play, api, log } = theatre()
+  api.storm.mockResolvedValueOnce({ committed: 11, out_of_stock: 34, passed: false })
+  await expect(play()).rejects.toThrow('didn’t add up')
+  expect(log).not.toContain('claim')
 })

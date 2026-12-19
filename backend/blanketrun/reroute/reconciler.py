@@ -195,11 +195,12 @@ def _decimal(value: float) -> Decimal:
 def _put(sid: str, claim: dict, reroute_id: str, proposal: dict) -> bool:
     """Store the proposal, unless the claim moved on or got another proposal since it was read.
 
+    A reset puts the seeded claim back under the same id. Its created_at tells the two rounds apart.
     The claim names its latest proposal. Of two runs that read the same claim, only one can replace that name.
     """
     seen = claim.get("latest_proposal")
     unchanged = "latest_proposal = :seen" if seen else "attribute_not_exists(latest_proposal)"
-    values = {":new": reroute_id, ":source": claim["shelter_id"]}
+    values = {":new": reroute_id, ":source": claim["shelter_id"], ":created": claim["created_at"]}
     values |= {f":{status.lower()}": status for status in IN_FLIGHT} | ({":seen": seen} if seen else {})
     try:
         transact(
@@ -215,7 +216,8 @@ def _put(sid: str, claim: dict, reroute_id: str, proposal: dict) -> bool:
                     sid,
                     claim["claim_id"],
                     "SET latest_proposal = :new",
-                    f"#status IN (:claimed, :picked_up, :overdue) AND shelter_id = :source AND {unchanged}",
+                    f"#status IN (:claimed, :picked_up, :overdue) AND shelter_id = :source "
+                    f"AND created_at = :created AND {unchanged}",
                     values,
                 ),
             ]

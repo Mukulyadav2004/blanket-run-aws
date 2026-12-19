@@ -1,5 +1,5 @@
 import { ApiError, api as realApi } from './api'
-import { latestNoShow, NO_SHOW, noShowClaim } from './board'
+import { isOpen, latestNoShow, NO_SHOW, noShowClaim } from './board'
 import { findNeed, vanArrived } from './needs'
 import type { Board, Claim, Reroute } from './types'
 import { amount, hubName, shelterName, volunteerName } from './words'
@@ -7,6 +7,8 @@ import { amount, hubName, shelterName, volunteerName } from './words'
 export const STEPS = 5
 const VAN_SHELTER = 'a'
 const JUDGE = 'judge'
+/** Maya's delivery, already on the road when a board starts. The story follows it to its end. */
+const SEED_CLAIM = 'seed-maya'
 /** Longer than any pickup time, so the story ends even if a timer is stuck. */
 const LAST_TIMERS_S = 90
 
@@ -45,8 +47,11 @@ const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : nul
  *
  * Two pages can play on the same board, because its address can be shared. So each step happens once per round of
  * the board, not once per page: its key is made from the round, and the other page gets the same result.
+ *
+ * Any step that fails rejects, with a message for the viewer. Otherwise the result is the round that was played:
+ * the last words are about that round only.
  */
-export async function playStory({ sid, look: lookNow, show, say, sleep, signal, api = realApi }: Stage): Promise<void> {
+export async function playStory({ sid, look: lookNow, show, say, sleep, signal, api = realApi }: Stage): Promise<string> {
   let round: string | null = null
   const once = (step: string) => ({ idempotencyKey: `story-${round}-${step}`, signal })
 
@@ -87,11 +92,12 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
   await sleep(4000)
   const storm = await api.storm(sid, once('storm'))
   board = await look()
+  if (!storm.passed) {
+    throw new ApiError('STORM_FAILED', 'Something didn’t add up this time. The failed check is marked below.')
+  }
   say({
     step: 1,
-    text: storm.passed
-      ? `${storm.committed} got one, and ${storm.out_of_stock} were told right away that none are left. No blanket was promised twice.`
-      : 'Something didn’t add up this time. The failed check is marked below.',
+    text: `${storm.committed} got one, and ${storm.out_of_stock} were told right away that none are left. No blanket was promised twice.`,
   })
   await sleep(8000)
 
@@ -123,7 +129,7 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
   await vanArrives()
   say({ step: 3, text: 'Blanket Run looks for a shelter that needs Maya’s blankets more, with the shortest detour.' })
   const proposal = await waitFor(
-    (b) => b.reroutes.find((r) => r.from_shelter === VAN_SHELTER && r.status !== 'SUPERSEDED'),
+    (b) => b.reroutes.find((r) => r.claim_id === SEED_CLAIM && r.from_shelter === VAN_SHELTER && r.status !== 'SUPERSEDED'),
     45,
     'No new shelter was suggested in time.',
   )
@@ -136,20 +142,55 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
   say({ step: 4, text: await answer(proposal, who) })
   await sleep(6000)
 
-  const findTrip = (b: Board) => b.claims.find((c) => c.claim_id === proposal.claim_id)
-  const trip = findTrip(await look())
-  if (!trip) throw new ApiError('NO_TRIP', `${who}’s trip is no longer on this board.`)
-  const goal = shelterName(board, trip.shelter_id)
-  say({ step: 5, text: `${who} reaches ${goal} and taps “Delivered”.` })
+  await answerOpenProposals()
+  say({ step: 5, text: `${who} reaches ${shelterName(board, (await trip()).shelter_id)} and taps “Delivered”.` })
   await sleep(5000)
-  // As above: the viewer may have tapped it first.
-  const delivered = async () => findTrip(await look())?.status === 'DELIVERED'
-  if (!(await delivered())) await unless(delivered, api.deliver(sid, trip.volunteer_id, trip.claim_id))
+  await answerOpenProposals() // one more may have come while the caption was up
+  const delivered = await deliver()
   await look()
   await sleep(2500)
   show(JUDGE)
   await settled()
-  say({ step: 5, text: `${amount(trip.qty, trip.sku)} delivered to ${goal}. Every one of them is accounted for.` })
+  const stored = await trip()
+  if (stored.status !== 'DELIVERED' || stored.shelter_id !== delivered.shelter_id) {
+    throw new ApiError('NOT_DELIVERED', `${who}’s ${amount(stored.qty, stored.sku)} are not marked as delivered on this board.`)
+  }
+  say({
+    step: 5,
+    text: `${amount(delivered.qty, delivered.sku)} delivered to ${shelterName(board, delivered.shelter_id)}. Every one of them is accounted for.`,
+  })
+  return board.round_id
+
+  /** Maya's delivery as it is now. */
+  async function trip(): Promise<Claim> {
+    const claim = (await look()).claims.find((c) => c.claim_id === SEED_CLAIM)
+    if (!claim) throw new ApiError('NO_TRIP', `${who}’s trip is no longer on this board.`)
+    return claim
+  }
+
+  /** The delivered claim, as the server recorded it. Only that says where the blankets ended up. */
+  async function deliver(): Promise<Claim> {
+    const before = await trip()
+    if (before.status === 'DELIVERED') return before // the viewer tapped it first
+    try {
+      return (await api.deliver(sid, before.volunteer_id, before.claim_id)).claim
+    } catch (error) {
+      const after = await trip()
+      if (after.status !== 'DELIVERED') throw error
+      return after
+    }
+  }
+
+  /** Another edit or a filled shelter can bring one more question. Nobody delivers while a question is open. */
+  async function answerOpenProposals(): Promise<void> {
+    for (;;) {
+      const now = await look()
+      const open = now.reroutes.find((r) => r.claim_id === SEED_CLAIM && isOpen(r, Date.parse(now.server_time)))
+      if (!open) return
+      say({ step: 4, text: await answer(open, who) })
+      await sleep(4000)
+    }
+  }
 
   /** Once the story has said its last word, no number may change by itself. So wait for every pickup timer. */
   async function settled(): Promise<void> {
@@ -207,8 +248,11 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
     const answered = async () => (await now())?.status !== 'PROPOSED'
     if (!(await answered())) await unless(answered, api.accept(sid, volunteer_id, reroute_id))
     const after = await now()
-    if (after?.status !== 'ACCEPTED') return `${name} said no and keeps going to ${full}. That’s fine too.`
+    if (!after) throw new ApiError('NO_PROPOSAL', 'The suggested shelter is no longer on this board.')
     const target = shelterName(board, after.to_shelter)
+    const source = shelterName(board, after.from_shelter)
+    if (after.status === 'SUPERSEDED') return `${target} can’t take them any more, so ${name} keeps going to ${source} for now.`
+    if (after.status !== 'ACCEPTED') return `${name} said no and keeps going to ${source}. That’s fine too.`
     return `${name} says yes. ${amount(after.qty, after.sku)} go to ${target}, where people need them tonight.`
   }
 }

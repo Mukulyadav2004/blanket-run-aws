@@ -159,7 +159,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
 
   const state = useMemo(
     () =>
-      sid && board
+      sid && board?.sid === sid // a slow answer may still bring the board that was shown before
         ? {
             sid,
             board,

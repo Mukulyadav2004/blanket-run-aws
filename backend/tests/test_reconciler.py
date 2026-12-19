@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from blanketrun.common.invariants import check
-from blanketrun.common.store import get_table
+from blanketrun.common.store import get_table, replace_session
 from blanketrun.common.timefmt import iso, utc_now
 from blanketrun.ledger.claims import commit_claim
 from blanketrun.ledger.deliveries import deliver
@@ -11,6 +11,7 @@ from blanketrun.ledger.needs import set_need
 from blanketrun.ledger.reroutes import accept
 from blanketrun.reroute import reconciler
 from blanketrun.reroute.reconciler import reconcile
+from blanketrun.scenarios import pune_coldwave
 
 SID, SKU = "abcd1234", "BLANKET_WOOL"
 
@@ -116,6 +117,20 @@ def test_a_claim_delivered_while_the_model_thinks_gets_no_proposal(session, monk
     set_need(SID, "a", SKU, 0)
     assert reconcile(SID, "a", SKU) == []
     assert proposals(session) == {}
+
+
+def test_a_board_started_over_while_the_model_thinks_gets_no_proposal_of_the_old_round(session, monkeypatch):
+    plan = reconciler.plan_reroute
+
+    def slow_plan(*args, **kwargs):
+        replace_session(get_table(), SID, pune_coldwave.build(SID, utc_now() + timedelta(minutes=1)))
+        return plan(*args, **kwargs)
+
+    monkeypatch.setattr(reconciler, "plan_reroute", slow_plan)
+    set_need(SID, "a", "BLANKET_WOOL", 0)
+    assert reconcile(SID, "a", "BLANKET_WOOL") == []
+    assert not [sk for sk in session() if sk.startswith("REROUTE#")]
+    assert "latest_proposal" not in session()["CLAIM#seed-maya"]
 
 
 def test_no_surplus_no_proposal(session):
