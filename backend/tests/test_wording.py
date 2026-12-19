@@ -40,6 +40,7 @@ def model(monkeypatch):
         return SimpleNamespace(structured_output=reply)
 
     monkeypatch.setenv("AI_AVAILABLE", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "bedrock")
     monkeypatch.setenv("AI_PARAMETER", "/blanketrun/ai_enabled")
     monkeypatch.setattr(wording, "_build_agent", lambda: agent)
     monkeypatch.setattr(wording.parameters, "get_parameter", lambda *_, **__: fake.kill_switch)
@@ -178,8 +179,7 @@ def test_the_kill_switch_is_on_until_the_operator_creates_it_and_off_when_unread
 
 def test_the_real_agent_can_be_built(monkeypatch):
     """Catches a Strands upgrade that changes its arguments. It makes no call."""
-    monkeypatch.setenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
-    monkeypatch.setenv("BEDROCK_REGION", "ap-southeast-2")
+    monkeypatch.setenv("LLM_PROVIDER", "bedrock")
     agent = wording._build_agent()
     assert agent.model.get_config()["model_id"] == "amazon.nova-lite-v1:0"
 

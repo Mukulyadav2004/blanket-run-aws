@@ -274,7 +274,7 @@ class BlanketRunStack(Stack):
             "AI_AVAILABLE": "false" if available == "false" else "true",
             "AI_PARAMETER": AI_PARAMETER,
             "BEDROCK_REGION": BEDROCK_REGION,
-            "BEDROCK_MODEL_ID": NOVA_MODEL,
+            "LLM_PROVIDER": "bedrock",
         }.items():
             reconciler_fn.add_environment(name, value)
 

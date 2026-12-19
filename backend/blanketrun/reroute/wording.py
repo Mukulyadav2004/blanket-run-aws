@@ -1,4 +1,4 @@
-"""Put a reroute proposal into words, with Amazon Nova if possible and a template if not.
+"""Put a reroute proposal into words, with a language model if possible and a template if not.
 
 The model picks an option by its index and writes two short texts. Shelter ids and quantities always
 come from code. Anything wrong with the answer means the template is used, so this never fails.
@@ -17,6 +17,7 @@ from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities import parameters
 from pydantic import BaseModel, Field
 
+from blanketrun.reroute import llm
 from blanketrun.reroute.scorer import Option
 
 logger = Logger()
@@ -68,7 +69,7 @@ def plan_reroute(
     seconds: float,
 ) -> Plan:
     """Choose an option and word it, spending at most `seconds` on the model. Never raises."""
-    if os.environ.get("AI_AVAILABLE") == "true":
+    if os.environ.get("AI_AVAILABLE") == "true" and llm.provider() != "none":
         try:
             if not (session_flag and _kill_switch_allows()):
                 raise Rejected("kill_switch", "AI is switched off")
@@ -141,18 +142,9 @@ def _ask(options: list[Option], sku: str, qty: int, source_name: str, code_frost
 
 
 def _build_agent():
-    # Imported here, because Strands is slow to load and not needed when AI is off.
-    from botocore.config import Config
-    from strands import Agent
-    from strands.models import BedrockModel
+    from strands import Agent  # slow to load, and not needed when AI is off
 
-    model = BedrockModel(
-        model_id=os.environ["BEDROCK_MODEL_ID"],
-        region_name=os.environ["BEDROCK_REGION"],
-        streaming=False,
-        boto_client_config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 1}),
-    )
-    return Agent(model=model, system_prompt=SYSTEM_PROMPT, callback_handler=None)
+    return Agent(model=llm.make_model(), system_prompt=SYSTEM_PROMPT, callback_handler=None)
 
 
 def _within(seconds: float, work: Callable[[], Wording]) -> Wording:

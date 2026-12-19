@@ -159,7 +159,7 @@ def test_only_the_reconciler_may_call_only_nova_lite(tmp_path):
         {
             "Handler": "blanketrun.reroute.handler.handler",
             "Environment": {
-                "Variables": Match.object_like({"BEDROCK_REGION": "ap-southeast-2", "BEDROCK_MODEL_ID": MODEL})
+                "Variables": Match.object_like({"BEDROCK_REGION": "ap-southeast-2", "LLM_PROVIDER": "bedrock"})
             },
         },
     )

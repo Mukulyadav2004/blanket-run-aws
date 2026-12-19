@@ -49,6 +49,8 @@ DEFAULT_REGION = "ap-southeast-2"  # Sydney; the environment variable REGION ove
 # Nova Lite is called in this Region, wherever the stack runs.
 BEDROCK_REGION = "ap-southeast-2"
 NOVA_MODEL = "amazon.nova-lite-v1:0"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_KEY_PARAMETER = "/blanketrun/groq_api_key"  # a SecureString that the operator creates
 AI_PARAMETER = "/blanketrun/ai_enabled"  # the operator's kill switch for AI wording; missing means on
 
 DEFAULT_THROTTLE = (20, 40)
