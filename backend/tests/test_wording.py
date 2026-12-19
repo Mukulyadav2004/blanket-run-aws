@@ -108,13 +108,24 @@ def test_the_shelter_being_left_may_be_named(model, reasons):
 
 
 @pytest.mark.parametrize(
+    "rationale", ["Option 0 is CRITICAL and only 1.1 km away.", "Closer than Yerawada, and critical."]
+)
+def test_only_the_message_people_see_is_checked(model, reasons, rationale):
+    model.reply = answer(rationale=rationale)
+    result = plan()
+    assert (result.source, result.rationale) == ("BEDROCK_NOVA", rationale)
+    assert reasons == []
+    assert "Do not mention option numbers." in wording.SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize(
     ("reply", "reason"),
     [
         (answer(choice=2), "bad_choice"),
         (answer(message="Yerawada Shelter ko blankets chahiye!"), "foreign_name"),
         (answer(message="Swargate chalo, ya phir hadapsar chale jao."), "foreign_name"),
-        (answer(rationale="Closer than Yerawada, and critical."), "foreign_name"),
         (answer(message="Swargate ko 40 blankets chahiye, jaldi!"), "bad_number"),
+        (answer(message="Option 0 sahi hai, Swargate chalo!"), "bad_number"),
         (None, "error"),
         (RuntimeError("AccessDeniedException"), "error"),
     ],

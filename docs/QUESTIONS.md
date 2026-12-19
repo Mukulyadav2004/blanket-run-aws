@@ -38,7 +38,7 @@
 
 - **T15, who may answer:** pickup, deliver, accept and decline need `X-Actor` to be the claim's volunteer, or they return 403 `NOT_YOUR_CLAIM`. Storm and demo routes are exempt.
 - **T15, need raised again:** accepting also requires shelter A's `open_qty <= -qty`. Otherwise the proposal becomes SUPERSEDED and the caller gets 409 `SURPLUS_GONE`. The reconciler then runs once more, because a smaller surplus may still fit another claim.
-- **T16, stricter guards:** the model may also name the shelter being left. The number check and the check for other shelters stay. `AiFallback` has the dimensions `provider` and `reason`: kill_switch (the operator's switch or the session toggle), timeout, bad_choice, foreign_name, bad_number or error.
+- **T16, stricter guards:** the model may also name the shelter being left. The number check and the check for other shelters apply to the volunteer message only; the rationale is stored, but no page shows it. `AiFallback` has the dimensions `provider` and `reason`: kill_switch (the operator's switch or the session toggle), timeout, bad_choice, foreign_name, bad_number or error.
 
 ## Known, not fixed
 

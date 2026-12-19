@@ -30,6 +30,7 @@ SYSTEM_PROMPT = (
     "If code_frost is true, tonight is dangerously cold, and a CRITICAL shelter is worth a longer detour. "
     "Name only the shelter you chose and, if useful, the one the volunteer is leaving. "
     "Use only numbers that appear in its option. "
+    "Do not mention option numbers. "
     "Write the volunteer message in friendly Hinglish, under 200 characters. "
     "Write the rationale for the coordinator in one English sentence."
 )
@@ -176,7 +177,7 @@ def _check(answer: Wording, options: list[Option], qty: int, other_names: set[st
     if answer.choice >= len(options):
         raise Rejected("bad_choice", f"choice {answer.choice} of {len(options)} options")
     chosen = options[answer.choice]
-    text = f"{answer.rationale} {answer.volunteer_message}"
+    text = answer.volunteer_message  # the rationale is kept with the proposal, but no page shows it
     for name in other_names - {chosen.name}:
         # People shorten names, so the first word ("Hadapsar") already counts as naming the shelter.
         if re.search(rf"\b{re.escape(name.split()[0])}\b", text, re.IGNORECASE):
