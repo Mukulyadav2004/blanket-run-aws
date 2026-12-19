@@ -131,6 +131,8 @@ export interface Board {
   /** New every time the board starts over. */
   round_id: string
   server_time: string
+  /** When somebody last did something here. Timers do not count. */
+  last_activity_at: string
   ai_enabled: boolean
   volunteers: Volunteer[]
   hubs: Hub[]

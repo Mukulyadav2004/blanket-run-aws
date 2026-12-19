@@ -36,7 +36,16 @@ def build_events(items: list[dict], volunteers: list[dict], now: str) -> list[di
         log.reroute(proposal, proposal["claim_id"] in simulated, now)
 
     log.events.sort(key=lambda event: (event["at"], ORDER.index(event["kind"]), event["id"]), reverse=True)
-    return log.events[:MOST]
+    return _without_repeats(log.events)[:MOST]
+
+
+def _without_repeats(events: list[dict]) -> list[dict]:
+    """Of lines in a row that say the same, keep the newest."""
+    kept: list[dict] = []
+    for event in events:
+        if not kept or kept[-1]["text"] != event["text"]:
+            kept.append(event)
+    return kept
 
 
 class _Log:

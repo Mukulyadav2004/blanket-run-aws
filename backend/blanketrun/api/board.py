@@ -21,6 +21,15 @@ SECTIONS = {
 }
 
 
+# When somebody did something. Timers leave no mark here: a board that nobody touches does not stay young.
+ACTIVITY = ("created_at", "picked_up_at", "delivered_at", "answered_at")
+
+
+def _last_activity(items: list[dict]) -> str:
+    times = [item[name] for item in items for name in ACTIVITY if name in item]
+    return max(times + [item["at"] for item in items if item.get("action") == "NEED_SET"])
+
+
 def _without_old_storms(items: list[dict]) -> list[dict]:
     """Keep only the rows of the latest storm. Run ids sort by time."""
     storm_hubs = [i["SK"].split("#", 1)[1] for i in items if i["entity_type"] == "HUB"]
@@ -47,6 +56,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
         "sid": sid,
         "round_id": meta.get("round_id", meta["created_at"]),  # older sessions have none
         "server_time": iso(now),
+        "last_activity_at": _last_activity(items),
         "ai_enabled": meta["ai_enabled"],
         "volunteers": scenario.VOLUNTEERS,
         "weather": session_weather(meta, now),

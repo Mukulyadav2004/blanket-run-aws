@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api, plainMessage } from './api'
+import { isFromEarlier } from './board'
 import { eventsConfig, listen } from './live'
 import { actorFrom, readParam, writeParam } from './persona'
 import type { Board } from './types'
@@ -21,6 +22,12 @@ interface SessionState {
   offline: boolean
   /** Changes arrive by themselves. Otherwise the page polls. */
   live: boolean
+  /** This board is from earlier, and the visitor has not said yet what to do with it. */
+  earlier: boolean
+  /** Go on with this old board. */
+  keepBoard: () => void
+  /** Leave this board as it is, and open a new one. */
+  startFresh: () => void
   /** Server time minus this device's time. */
   clockOffset: number
 }
@@ -59,6 +66,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
   const [live, setLive] = useState(false)
+  const [kept, setKept] = useState<string | null>(null)
   const clockOffset = useRef(-Infinity)
   const latest = useRef(0)
   const shown = useRef(0)
@@ -137,21 +145,36 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
     // Reads the board at once when the connection comes or goes, so nothing in between is missed.
   }, [sid, load, attempt, live])
 
+  const keepBoard = useCallback(() => setKept(sid), [sid])
+  const startFresh = useCallback(() => {
+    creating = null
+    setError(null)
+    setBoard(null)
+    setSid(null)
+  }, [])
+
   const state = useMemo(
     () =>
       sid && board
-        ? { sid, board, actor, setActor, refresh: load, offline: error !== null, live, clockOffset: clockOffset.current }
+        ? {
+            sid,
+            board,
+            actor,
+            setActor,
+            refresh: load,
+            offline: error !== null,
+            live,
+            earlier: kept !== sid && isFromEarlier(board),
+            keepBoard,
+            startFresh,
+            clockOffset: clockOffset.current,
+          }
         : null,
-    [sid, board, actor, setActor, load, error, live],
+    [sid, board, actor, setActor, load, error, live, kept, keepBoard, startFresh],
   )
 
   if (error instanceof ApiError && error.code === 'SESSION_NOT_FOUND') {
-    return missing(() => {
-      creating = null
-      setError(null)
-      setBoard(null)
-      setSid(null)
-    })
+    return missing(startFresh)
   }
   if (state) return <SessionContext.Provider value={state}>{children}</SessionContext.Provider>
   if (error) {

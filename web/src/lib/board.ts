@@ -2,9 +2,14 @@ import type { NewClaim } from './api'
 import type { Board, Claim, Need, Reroute, Shelter, Stock } from './types'
 
 const STALE_MS = 4 * 3_600_000
+const EARLIER_MS = 30 * 60_000
 export const IN_FLIGHT = ['CLAIMED', 'PICKED_UP', 'OVERDUE']
 
 export const isStale = (shelter: Shelter, now: number) => now - Date.parse(shelter.need_updated_at) > STALE_MS
+
+/** Nobody has touched this board for a while, as when someone opens an old link. */
+export const isFromEarlier = (board: Board) =>
+  Date.parse(board.server_time) - Date.parse(board.last_activity_at) > EARLIER_MS
 
 export const isOpen = (reroute: Reroute, now: number) =>
   reroute.status === 'PROPOSED' && Date.parse(reroute.expires_at) > now

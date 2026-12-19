@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bestStock, isOpen, isStale, noShowClaim, openNeeds, sheltersInNeed } from './board'
+import { bestStock, isFromEarlier, isOpen, isStale, noShowClaim, openNeeds, sheltersInNeed } from './board'
 import type { Board, Need, Reroute, Shelter } from './types'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -54,4 +54,10 @@ test('a shelter that needs two things is listed once', () => {
     ['b', [8, 4]],
     ['a', [9]],
   ])
+})
+
+test('a board is from earlier once nobody has touched it for 30 minutes', () => {
+  const board = (last_activity_at: string) => ({ server_time: '2026-12-18T12:00:00Z', last_activity_at }) as Board
+  expect(isFromEarlier(board('2026-12-18T11:30:00Z'))).toBe(false)
+  expect(isFromEarlier(board('2026-12-18T11:29:59Z'))).toBe(true)
 })

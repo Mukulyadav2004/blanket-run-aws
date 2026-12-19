@@ -1,12 +1,16 @@
 """The event log, the tally, the reset route and the simulated triggers of the judge console."""
 
 import json
+from datetime import timedelta
 
 import pytest
 
+from blanketrun.api.board import _last_activity, build_board
+from blanketrun.api.events import _without_repeats
 from blanketrun.common.invariants import check
 from blanketrun.common.store import get_table, load_session
-from blanketrun.ledger.leases import expire_pickup
+from blanketrun.common.timefmt import iso, utc_now
+from blanketrun.ledger.leases import expire_pickup, mark_overdue
 from blanketrun.local.app import LocalApp
 from blanketrun.reroute.reconciler import reconcile
 
@@ -181,3 +185,24 @@ def test_a_refusal_that_cannot_be_counted_is_still_a_refusal(local, sid, monkeyp
     body = {"hub_id": "alpha", "shelter_id": "b", "sku": SKU, "qty": 26}
     status, answer = call(local, "POST", f"/sessions/{sid}/claims", body, "vol:sana", **{"Idempotency-Key": "k"})
     assert (status, answer["code"]) == (409, "OUT_OF_STOCK")
+
+
+def test_the_same_line_twice_in_a_row_is_told_once():
+    events = [{"id": str(n), "text": text} for n, text in enumerate(["b", "b", "a", "b"])]
+    assert [event["id"] for event in _without_repeats(events)] == ["0", "2", "3"]
+
+
+def test_timers_do_not_count_as_activity(session):
+    """Maya's seeded delivery turns late after six hours. An abandoned board must still look abandoned."""
+    then = utc_now()
+    later = then + timedelta(hours=7)
+
+    def last_activity():
+        return build_board("abcd1234", list(session().values()), later)["last_activity_at"]
+
+    created = last_activity()
+    assert created == session()["META"]["created_at"]
+    assert mark_overdue("abcd1234", "seed-maya")["status"] == "OVERDUE"
+    assert last_activity() == created
+    edited = {"entity_type": "AUDIT", "action": "NEED_SET", "at": iso(later)}
+    assert _last_activity([*session().values(), edited]) == iso(later)

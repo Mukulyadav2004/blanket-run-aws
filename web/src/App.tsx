@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { EarlierBanner } from './components/EarlierBanner'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { FrostBanner } from './components/FrostBanner'
 import { Header, Tabs, knownActor } from './components/Header'
@@ -47,6 +48,7 @@ function Page() {
   return (
     <div className="min-h-dvh pb-24 md:pb-10">
       <Header />
+      <EarlierBanner />
       <FrostBanner />
       <Story />
       <main className="mx-auto max-w-6xl px-4 py-4 sm:py-6">

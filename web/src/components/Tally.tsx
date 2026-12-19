@@ -10,7 +10,10 @@ const FIGURES: [keyof Counts, string][] = [
 
 /** Counted from what the ledger stored for this board. Simulated shares are always named. */
 export function Tally() {
-  const { board } = useSession()
+  const { board, earlier } = useSession()
+  if (earlier) {
+    return <p className="border-y border-rise py-4 text-mist">The totals of this earlier board are hidden until you choose above.</p>
+  }
   return (
     <section aria-label="Tonight so far" className="border-y border-rise py-4">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
