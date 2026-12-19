@@ -23,8 +23,5 @@ export const volunteerName = (board: Board, id: string) =>
   board.volunteers.find((v) => v.id === id)?.name ?? 'A simulated volunteer'
 
 /** Who worded a reroute question, for the pill on its card. */
-export function writtenBy(source: Reroute['decision_source']): string {
-  if (source === 'BEDROCK_NOVA') return 'Written by Nova AI'
-  if (source === 'GROQ') return 'Written by AI (on Groq)'
-  return 'Standard message'
-}
+export const writtenBy = (source: Reroute['decision_source']) =>
+  source === 'DETERMINISTIC_FALLBACK' ? 'Standard message' : 'Written by AI'

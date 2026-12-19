@@ -88,7 +88,7 @@ Reload the page. The board opens.
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
 - In the judge console, "Run the storm" passes all its checks.
 - "Play the whole story" reaches the end. It takes about two minutes.
-- Maya's question says "Written by AI (on Groq)", or "Written by Nova AI" with Bedrock. "Standard message" means that the AI did not answer. Everything else works anyway.
+- Maya's question says "Written by AI". "Standard message" means that the AI did not answer. Everything else works anyway.
 
 ## Deploying again
 
@@ -112,7 +112,7 @@ Bedrock refuses Nova Lite on this account for now, and a support case is open. O
 | Command | What it does | Success looks like |
 |---|---|---|
 | `make llm-smoke LLM_PROVIDER=bedrock` | Asks Nova Lite one test question. | A choice, a message and a latency. `Operation not allowed` means that Bedrock is still blocked. |
-| `LLM_PROVIDER=bedrock make deploy` | Deploys again, with Nova Lite instead of Groq. Set `ALERT_EMAIL` and `WEB_ORIGIN` as for every deploy. | "Deployed." New reroute questions say "Written by Nova AI". |
+| `LLM_PROVIDER=bedrock make deploy` | Deploys again, with Nova Lite instead of Groq. Set `ALERT_EMAIL` and `WEB_ORIGIN` as for every deploy. | "Deployed." New reroute questions count as "Written by Nova AI" in the CloudWatch dashboard. |
 
 To stay on Bedrock, run `export LLM_PROVIDER=bedrock` before later deploys. Without it, a deploy goes back to Groq.
 

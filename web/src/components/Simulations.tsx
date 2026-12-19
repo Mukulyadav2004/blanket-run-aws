@@ -156,7 +156,7 @@ export function Settings() {
           <p className="text-mist">
             Code always decides who goes where. With this off, or if the AI is slow or wrong, a standard message is used.
           </p>
-          <p className="text-sm text-mist">Strands Agents (AWS open source) · Groq now, Bedrock Nova when unblocked</p>
+          <p className="text-sm text-mist">Wording by Strands Agents (AWS open-source agent SDK)</p>
         </div>
         <Switch
           on={on}
