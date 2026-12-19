@@ -32,6 +32,12 @@ export interface Shelter {
   lon: number
   severity: Severity
   need_updated_at: string
+  /** Urgency against distance, for a volunteer who starts at the hub. Null when nobody can help here right now. */
+  score: number | null
+  distance_km_from_hub: number | null
+  hub_name: string | null
+  /** Set on the one shelter with the highest score. */
+  best_pick_reason: string | null
 }
 
 export interface Need {

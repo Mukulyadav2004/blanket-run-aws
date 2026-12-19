@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Map } from '../components/Map'
 import { RerouteCard } from '../components/RerouteCard'
-import { Button, Empty, Notice, SimulatedTag, StaleTag, Tag } from '../components/ui'
+import { ShelterHeading } from '../components/ShelterHeading'
+import { Button, Empty, Notice, SimulatedTag, Tag } from '../components/ui'
 import { api } from '../lib/api'
-import { bestStock, IN_FLIGHT, isOpen, isStale, openReroute, sheltersInNeed } from '../lib/board'
+import { bestStock, IN_FLIGHT, isOpen, openReroute, sheltersInNeed } from '../lib/board'
 import { claimRefused } from '../lib/refusal'
 import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
@@ -194,13 +195,7 @@ function OpenNeeds({ board, now, busy, run }: { board: Board; now: number; busy:
       )}
       {entries.map(({ shelter, needs }) => (
         <article key={shelter.shelter_id} className="rounded-box bg-dusk p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <h3 className="text-xl font-semibold">{shelter.name}</h3>
-            <div className="flex gap-2">
-              {shelter.severity === 'CRITICAL' && <Tag lamp>Critical</Tag>}
-              {isStale(shelter, now) && <StaleTag />}
-            </div>
-          </div>
+          <ShelterHeading shelter={shelter} now={now} />
           <ul>
             {needs.map((need) => (
               <NeedRow key={need.sku} shelter={shelter} need={need} busy={busy} run={run} />

@@ -41,7 +41,7 @@ export function openNeeds(board: Board): { shelter: Shelter; need: Need }[] {
     )
 }
 
-/** One entry per shelter, in the same order, with everything it still needs. */
+/** One entry per shelter with everything it still needs: the highest score first, then those without one. */
 export function sheltersInNeed(board: Board): { shelter: Shelter; needs: Need[] }[] {
   const entries: { shelter: Shelter; needs: Need[] }[] = []
   for (const { shelter, need } of openNeeds(board)) {
@@ -49,7 +49,11 @@ export function sheltersInNeed(board: Board): { shelter: Shelter; needs: Need[] 
     if (entry) entry.needs.push(need)
     else entries.push({ shelter, needs: [need] })
   }
-  return entries
+  const score = ({ shelter }: { shelter: Shelter }) => shelter.score ?? -1
+  // Equal scores go by id, like on the server, so that the best pick is always on top.
+  return entries.sort(
+    (a, b) => score(b) - score(a) || (score(a) < 0 ? 0 : a.shelter.shelter_id.localeCompare(b.shelter.shelter_id)),
+  )
 }
 
 export const NO_SHOW = 'vol:rohit'

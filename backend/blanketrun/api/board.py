@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from blanketrun.api.best_shelter import add_best_shelter
 from blanketrun.api.events import build_events
 from blanketrun.api.tally import build_tally
 from blanketrun.common.store import public_row
@@ -77,4 +78,5 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
             continue
         name, id_attr = section
         board[name].append(public_row(item, id_attr))
+    add_best_shelter(board, now)
     return board

@@ -16,8 +16,11 @@ export const amount = (qty: number, sku: string) => `${qty} ${itemWord(sku, qty)
 export const shelterName = (board: Board, id: string) =>
   board.shelters.find((s) => s.shelter_id === id)?.name ?? 'the storm shelter'
 
+/** "Hub Alpha — Deccan collection point" is just "Hub Alpha" in a sentence. */
+export const shortName = (hub: string) => hub.split(' — ')[0]!
+
 export const hubName = (board: Board, id: string) =>
-  (board.hubs.find((h) => h.hub_id === id)?.name ?? 'the hub').split(' — ')[0]!
+  shortName(board.hubs.find((h) => h.hub_id === id)?.name ?? 'the hub')
 
 export const volunteerName = (board: Board, id: string) =>
   board.volunteers.find((v) => v.id === id)?.name ?? 'A simulated volunteer'
