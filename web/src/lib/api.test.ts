@@ -55,3 +55,53 @@ test('only an API on AWS counts as running on AWS', () => {
   expect(runsOnAws('http://localhost:8787')).toBe(false)
   expect(runsOnAws('https://amazonaws.com.example.org')).toBe(false)
 })
+
+const keysOf = (calls: ReturnType<typeof serve>) =>
+  calls.mock.calls.map(([, init]) => (init.headers as Record<string, string>)['Idempotency-Key'])
+
+test('without a key, nothing is sent twice', async () => {
+  const unprotected = {
+    createSession: () => api.createSession(),
+    setAi: () => api.setAi('s', true),
+    setColdWave: () => api.setColdWave('s', true),
+  }
+  for (const [name, send] of Object.entries(unprotected)) {
+    for (const failure of [answer(429, {}), answer(503, {}), answer(409, { code: 'IN_PROGRESS', message: '' }), new TypeError('lost')]) {
+      const calls = serve(failure)
+      await expect(send(), name).rejects.toBeInstanceOf(ApiError)
+      expect(calls, name).toHaveBeenCalledTimes(1)
+      expect(keysOf(calls)).toEqual([undefined])
+    }
+  }
+})
+
+test.each(['storm', 'reset'] as const)('a %s that is already running is waited for with the same key', async (name) => {
+  vi.useFakeTimers()
+  try {
+    const calls = serve(answer(409, { code: 'IN_PROGRESS', message: '' }), answer(429, {}), answer(200, { done: true }))
+    const result = api[name]('s', { idempotencyKey: 'story-1' })
+    await vi.runAllTimersAsync()
+    expect(await result).toEqual({ done: true })
+    expect(keysOf(calls)).toEqual(['story-1', 'story-1', 'story-1'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('every tap on the storm has a key of its own', async () => {
+  const calls = serve(answer(200, {}), answer(200, {}))
+  await api.storm('s')
+  await api.storm('s')
+  const [first, second] = keysOf(calls)
+  expect(first).toBeTruthy()
+  expect(second).not.toBe(first)
+})
+
+test('a stopped request is not tried again', async () => {
+  const stop = new AbortController()
+  const calls = serve(answer(429, {}))
+  const result = api.storm('s', { signal: stop.signal })
+  setTimeout(() => stop.abort(), 10)
+  await expect(result).rejects.not.toBeInstanceOf(ApiError)
+  expect(calls).toHaveBeenCalledTimes(1)
+})

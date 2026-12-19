@@ -1,4 +1,5 @@
 import type { Board, Claim, Need, Reroute, Severity, StormReport } from './types'
+import { pause } from './flight'
 import { uuid } from './uuid'
 
 export const API_URL = (import.meta.env?.VITE_API_URL ?? 'http://localhost:8787').replace(/\/$/, '')
@@ -7,6 +8,9 @@ export const API_URL = (import.meta.env?.VITE_API_URL ?? 'http://localhost:8787'
 export const runsOnAws = (url: string) => new URL(url, 'http://localhost').hostname.endsWith('.amazonaws.com')
 
 const CLAIM_TRIES = 4
+/** A storm takes a few seconds, and at most half a minute. */
+const DEMO_TRIES = 40
+const DEMO_PAUSE_MS = 1000
 
 export class ApiError extends Error {
   constructor(
@@ -24,21 +28,29 @@ export function plainMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'
 }
 
-interface Options {
-  actor: string
-  body?: unknown
+/** How to send a request that must count only once. */
+export interface Once {
+  /** The server does the work once per key, and answers a repeated request with the first result. */
   idempotencyKey?: string
+  signal?: AbortSignal
 }
 
-async function request<T>(method: string, path: string, { actor, body, idempotencyKey }: Options): Promise<T> {
+interface Options extends Once {
+  actor: string
+  body?: unknown
+}
+
+async function request<T>(method: string, path: string, { actor, body, idempotencyKey, signal }: Options): Promise<T> {
   const headers: Record<string, string> = { 'X-Actor': actor }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
   let response: Response
   try {
-    response = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    const payload = body === undefined ? undefined : JSON.stringify(body)
+    response = await fetch(API_URL + path, { method, headers, body: payload, signal })
   } catch {
+    signal?.throwIfAborted()
     throw new ApiError('OFFLINE', 'Blanket Run can’t be reached right now. Check your connection and try again.')
   }
   const answer = await response.json().catch(() => null)
@@ -52,19 +64,27 @@ async function request<T>(method: string, path: string, { actor, body, idempoten
   )
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Try again when the same request may well succeed the next time. */
-async function persist<T>(attempt: () => Promise<T>, codes: string[], tries: number): Promise<T> {
+/**
+ * Try again when the same request may well succeed the next time. Every try carries the same key, so the work is
+ * never done twice. Nothing without a key may be repeated like this.
+ */
+async function persist<T>(
+  attempt: (once: Once) => Promise<T>,
+  { idempotencyKey = uuid(), signal }: Once,
+  { codes, tries, pauseMs = 0 }: { codes: string[]; tries: number; pauseMs?: number },
+): Promise<T> {
   for (let left = tries - 1; ; left--) {
     try {
-      return await attempt()
+      return await attempt({ idempotencyKey, signal })
     } catch (error) {
       if (!(error instanceof ApiError) || !codes.includes(error.code) || left <= 0) throw error
-      await pause(error.retryAfterMs)
+      await pause(Math.max(error.retryAfterMs, pauseMs), signal)
     }
   }
 }
+
+/** IN_PROGRESS: the same request is already running, perhaps sent by another page. Wait for its result. */
+const DEMO_RETRIES = { codes: ['IN_PROGRESS', 'BUSY'], tries: DEMO_TRIES, pauseMs: DEMO_PAUSE_MS }
 
 export interface NewClaim {
   hub_id: string
@@ -84,21 +104,18 @@ export interface NeedEdit {
 }
 
 export const api = {
-  createSession: () =>
-    persist(() => request<{ sid: string }>('POST', '/sessions', { actor: 'judge', body: {} }), ['BUSY'], 5),
+  createSession: () => request<{ sid: string }>('POST', '/sessions', { actor: 'judge', body: {} }),
 
   board: (sid: string, actor: string) =>
     request<Board>('GET', `/sessions/${encodeURIComponent(sid)}/board`, { actor }),
 
-  /** One call per tap. Every retry carries the same key, so a tap can never claim twice. */
-  claim(sid: string, actor: string, claim: NewClaim) {
-    const idempotencyKey = uuid()
-    return persist(
-      () => request<{ claim: Claim }>('POST', `/sessions/${sid}/claims`, { actor, body: claim, idempotencyKey }),
-      ['CONTENTION', 'IN_PROGRESS', 'OFFLINE', 'BUSY'],
-      CLAIM_TRIES,
-    )
-  },
+  /** One call per tap. */
+  claim: (sid: string, actor: string, claim: NewClaim, once: Once = {}) =>
+    persist(
+      (same) => request<{ claim: Claim }>('POST', `/sessions/${sid}/claims`, { actor, body: claim, ...same }),
+      once,
+      { codes: ['CONTENTION', 'IN_PROGRESS', 'OFFLINE', 'BUSY'], tries: CLAIM_TRIES },
+    ),
 
   pickup: (sid: string, actor: string, claimId: string) =>
     request<{ claim: Claim }>('POST', `/sessions/${sid}/claims/${claimId}/pickup`, { actor }),
@@ -118,15 +135,19 @@ export const api = {
       body: edit,
     }),
 
-  storm: (sid: string) =>
+  storm: (sid: string, once: Once = {}) =>
     persist(
-      () => request<StormReport>('POST', `/sessions/${sid}/demo/storm`, { actor: 'judge', body: {} }),
-      ['BUSY'],
-      3,
+      (same) => request<StormReport>('POST', `/sessions/${sid}/demo/storm`, { actor: 'judge', body: {}, ...same }),
+      once,
+      DEMO_RETRIES,
     ),
 
-  reset: (sid: string) =>
-    persist(() => request<{ sid: string }>('POST', `/sessions/${sid}/demo/reset`, { actor: 'judge' }), ['BUSY'], 3),
+  reset: (sid: string, once: Once = {}) =>
+    persist(
+      (same) => request<{ sid: string }>('POST', `/sessions/${sid}/demo/reset`, { actor: 'judge', ...same }),
+      once,
+      DEMO_RETRIES,
+    ),
 
   setAi: (sid: string, enabled: boolean) =>
     request<{ ai_enabled: boolean }>('PUT', `/sessions/${sid}/demo/ai`, { actor: 'judge', body: { enabled } }),

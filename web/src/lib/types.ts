@@ -128,6 +128,8 @@ export interface Weather {
 export interface Board {
   weather: Weather
   sid: string
+  /** New every time the board starts over. */
+  round_id: string
   server_time: string
   ai_enabled: boolean
   volunteers: Volunteer[]

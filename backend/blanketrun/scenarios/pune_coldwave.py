@@ -1,5 +1,6 @@
 """Scenario "pune-coldwave": one hub, four fictional shelters, one delivery already on the road."""
 
+import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -79,6 +80,7 @@ def build(sid: str, now: datetime) -> list[dict]:
             "SESSION",
             scenario=NAME,
             created_at=now_iso,
+            round_id=secrets.token_hex(8),  # new with every reset
             ai_enabled=True,
             pickup_lease_s=PICKUP_LEASE_S,
             delivery_lease_s=DELIVERY_LEASE_S,

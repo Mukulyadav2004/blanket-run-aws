@@ -3,6 +3,7 @@ from aws_lambda_powertools.event_handler import APIGatewayHttpResolver
 from aws_lambda_powertools.logging import correlation_paths
 
 from blanketrun.api.errors import install_error_handlers, json_response
+from blanketrun.api.once import once, once_config
 from blanketrun.api.requests import int_field, json_body, session_meta
 from blanketrun.common.metrics import count, metrics
 from blanketrun.ledger.claims import idempotency_config
@@ -23,12 +24,19 @@ DEFAULT_STOCK = 10
 @tracer.capture_method
 def storm(sid: str):
     body = json_body(app)
-    unique = int_field(body, "unique", 1, MAX_UNIQUE, default=45)
-    replays = int_field(body, "replays", 0, MAX_UNIQUE, default=5)
-    stock = int_field(body, "stock", 1, MAX_UNIQUE, default=DEFAULT_STOCK)
-    report = run_storm(session_meta(sid), sid, unique, replays, stock)
-    logger.info("Storm finished", extra={"sid": sid, "report": report})
-    return json_response(200, report)
+    size = {
+        "unique": int_field(body, "unique", 1, MAX_UNIQUE, default=45),
+        "replays": int_field(body, "replays", 0, MAX_UNIQUE, default=5),
+        "stock": int_field(body, "stock", 1, MAX_UNIQUE, default=DEFAULT_STOCK),
+    }
+    meta = session_meta(sid)
+
+    def blow() -> dict:
+        report = run_storm(meta, sid, **size)
+        logger.info("Storm finished", extra={"sid": sid, "report": report})
+        return report
+
+    return once(app, sid, "storm", size, blow)
 
 
 @app.post("/sessions/<sid>/demo/storm-hub")
@@ -46,5 +54,6 @@ def storm_hub(sid: str):
 @metrics.log_metrics
 def handler(event, context):
     count("Requests")
-    idempotency_config.register_lambda_context(context)
+    for config in (idempotency_config, once_config):
+        config.register_lambda_context(context)
     return app.resolve(event, context)

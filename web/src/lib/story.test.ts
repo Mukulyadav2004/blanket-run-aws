@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { ApiError, type NeedEdit, type Once } from './api'
 import { playStory, type Caption } from './story'
 import type { Board } from './types'
 
@@ -7,6 +8,7 @@ const at = (seconds: number) => new Date(Date.UTC(2026, 11, 18, 12, 0, seconds))
 /** A small stand-in for the backend: the claim expires, and the van leads to a proposal. */
 function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
   const board = {
+    round_id: 'r1',
     storm: used ? {} : null,
     reroutes: [],
     claims: [
@@ -27,23 +29,35 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
   const log: string[] = []
   const said: Caption[] = []
   let looks = 0
+  /** Like the server: the first request with a key does the work, and a repeated one gets its result. */
+  const results = new Map<string, unknown>()
+  function first<T>(once: Once | undefined, work: () => T): T {
+    const key = once?.idempotencyKey
+    if (!key) return work()
+    if (!results.has(key)) results.set(key, work())
+    return results.get(key) as T
+  }
   const api = {
-    reset: vi.fn(async () => {
+    reset: vi.fn(async (_sid: string, once?: Once) => first(once, () => {
       log.push('reset')
       board.storm = null
+      board.round_id = 'r2'
       return { sid: 's' }
-    }),
-    storm: vi.fn(async () => {
+    })),
+    storm: vi.fn(async (_sid: string, once?: Once) => first(once, () => {
       log.push('storm')
       return { committed: 10, out_of_stock: 35, passed: true }
-    }),
-    claim: vi.fn(async (_sid: string, actor: string, plan: object) => {
+    })),
+    claim: vi.fn(async (_sid: string, actor: string, plan: object, once?: Once) => first(once, () => {
       log.push('claim')
-      const claim = { ...plan, claim_id: 'c', volunteer_id: actor, status: 'CLAIMED', created_at: at(0), lease_expires_at: at(60) }
+      const claim = { ...plan, claim_id: 'c', volunteer_id: actor, status: 'CLAIMED', simulated: true, created_at: at(0), lease_expires_at: at(60) }
       board.claims.push(claim as never)
       return { claim }
-    }),
-    setNeed: vi.fn(async () => {
+    })),
+    setNeed: vi.fn(async (_sid: string, _actor: string, _shelter: string, _sku: string, edit: NeedEdit) => {
+      const need = board.needs[0]!
+      if (edit.expected_version !== need.version) throw new ApiError('STALE_VERSION', 'Someone else changed this.')
+      Object.assign(need, { requested_qty: edit.requested_qty, version: need.version + 1 })
       log.push('van')
       const status = viewerAnswers || 'PROPOSED'
       board.reroutes.push({
@@ -52,12 +66,14 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
       return {}
     }),
     accept: vi.fn(async () => {
+      if (board.reroutes[0]!.status !== 'PROPOSED') throw new ApiError('PROPOSAL_CLOSED', 'Already answered.')
       log.push('accept')
       board.reroutes[0]!.status = 'ACCEPTED'
       board.claims[0]!.shelter_id = 'b'
       return {}
     }),
     deliver: vi.fn(async () => {
+      if (board.claims[0]!.status === 'DELIVERED') throw new ApiError('WRONG_STATUS', 'Already delivered.')
       log.push('deliver')
       board.claims[0]!.status = 'DELIVERED'
       return {}
@@ -76,7 +92,7 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
       sleep: async () => undefined,
       api: api as never,
     })
-  return { play, log, said, api }
+  return { play, log, said, api, board }
 }
 
 test('a fresh board plays storm, abandoned pickup, van, accept and delivery, each on the right screen', async () => {
@@ -94,6 +110,35 @@ test('a board that was used before is reset first', async () => {
   const { play, log } = theatre({ used: true })
   await play()
   expect(log.slice(0, 3)).toEqual(['show judge', 'reset', 'storm'])
+})
+
+test('two pages that play on the same board do every step once between them', async () => {
+  for (const used of [false, true]) {
+    const { play, log } = theatre({ used })
+    await Promise.all([play(), play()])
+    const steps = log.filter((entry) => !entry.startsWith('show'))
+    expect(steps).toEqual([...(used ? ['reset'] : []), 'storm', 'claim', 'van', 'accept', 'deliver'])
+  }
+})
+
+test('a story played again after a stop joins the storm that is still running', async () => {
+  const { play, api } = theatre()
+  await play()
+  const [first] = api.storm.mock.calls
+  const again = theatre()
+  await again.play()
+  // The key depends on the round only, so the server sees the same request.
+  expect(again.api.storm.mock.calls[0]![1]!.idempotencyKey).toBe(first![1]!.idempotencyKey)
+})
+
+test('it stops when another page starts the board over', async () => {
+  const { play, api, board, log } = theatre()
+  api.claim.mockImplementationOnce(async () => {
+    board.round_id = 'other'
+    return { claim: { qty: 5, sku: 'BLANKET_WOOL', created_at: at(0), lease_expires_at: at(60) } } as never
+  })
+  await expect(play()).rejects.toThrow('started this board over')
+  expect(log).not.toContain('van')
 })
 
 test('it says so when the blankets do not come back', async () => {

@@ -220,3 +220,21 @@ def test_only_the_claims_volunteer_may_act_on_it(session):
             assert (status, error["code"]) == (403, "NOT_YOUR_CLAIM")
     assert session() == before
     assert call("POST", f"/sessions/abcd1234/reroutes/{reroute_id}/accept")[0] == 200
+
+
+def test_a_reset_starts_a_new_round_once_per_key(session):
+    def round_id():
+        return call("GET", "/sessions/abcd1234/board")[1]["round_id"]
+
+    def reset(key=None):
+        path, headers = "/sessions/abcd1234/demo/reset", {"idempotency-key": key} if key else {}
+        assert call("POST", path, headers=headers) == (200, {"sid": "abcd1234"})
+        return round_id()
+
+    first = round_id()
+    second = reset("k1")
+    assert second != first
+    claim()
+    assert reset("k1") == second  # a repeated request leaves the new round alone
+    assert len(call("GET", "/sessions/abcd1234/board")[1]["claims"]) == 2
+    assert len({first, second, reset("k2"), reset(), reset()}) == 5

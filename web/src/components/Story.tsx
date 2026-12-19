@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { plainMessage } from '../lib/api'
+import { pause, singleFlight } from '../lib/flight'
 import { useSession } from '../lib/session'
 import { isFresh, playStory, STEPS, type Caption } from '../lib/story'
 import { countdown, useClock } from '../lib/time'
@@ -15,12 +16,12 @@ export function Story() {
   const [caption, setCaption] = useState<Caption>({ step: 1, text: '' })
   const look = useRef(refresh)
   look.current = refresh
-  const stop = useRef<AbortController | null>(null)
-  useEffect(() => () => stop.current?.abort(), [])
+  const [flight] = useState(singleFlight)
+  useEffect(() => flight.stop, [flight])
 
   const play = useCallback(async () => {
-    stop.current?.abort()
-    const { signal } = (stop.current = new AbortController())
+    const signal = flight.start()
+    if (!signal) return // already playing
     const check = () => signal.throwIfAborted()
     setPhase('playing')
     setCaption({ step: 1, text: 'Getting ready…' })
@@ -43,17 +44,20 @@ export function Story() {
           setCaption(next)
         },
         sleep: (ms) => pause(ms, signal),
+        signal,
       })
       if (!signal.aborted) setPhase('done')
     } catch (error) {
       if (signal.aborted) return
       setCaption((last) => ({ step: last.step, text: plainMessage(error) }))
       setPhase('failed')
+    } finally {
+      flight.end(signal)
     }
-  }, [sid, setActor])
+  }, [sid, setActor, flight])
 
   const close = () => {
-    stop.current?.abort()
+    flight.stop()
     setPhase('idle')
   }
 
@@ -127,19 +131,4 @@ function Left({ until }: { until: number }) {
   const { clockOffset } = useSession()
   const left = until - (useClock() + clockOffset)
   return <span className="min-w-14 text-2xl font-bold tabular-nums">{countdown(left)}</span>
-}
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason)
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel)
-      resolve()
-    }, ms)
-    const cancel = () => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    }
-    signal.addEventListener('abort', cancel, { once: true })
-  })
 }

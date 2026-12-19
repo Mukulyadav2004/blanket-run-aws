@@ -45,6 +45,27 @@ def test_default_storm_commits_exactly_the_stock(local):
     assert all(i["volunteer_id"].startswith("vol:sim-") for i in simulated)
 
 
+def test_a_repeated_storm_request_gets_the_first_result(local):
+    """Two pages that play the story on one board both ask for its storm."""
+    sid = local.seed()
+    path, size = f"/sessions/{sid}/demo/storm", {"unique": 4, "stock": 2, "replays": 1}
+
+    def ask(key, **changes):
+        return local.request("POST", path, {"Idempotency-Key": key}, json.dumps({**size, **changes}))
+
+    first, again = ask("story-1"), ask("story-1")
+    assert first.status == again.status == 200
+    assert json.loads(again.body) == json.loads(first.body)
+    assert "X-Idempotent-Replay" not in first.headers
+    assert again.headers["X-Idempotent-Replay"] == "true"
+    board = build_board(sid, load_session(get_table(), sid), utc_now())
+    assert sum(event["kind"] == "storm" for event in board["events"]) == 1
+    assert board["tally"]["oversells_refused"]["total"] == 2
+
+    assert json.loads(ask("story-1", stock=3).body)["code"] == "KEY_REUSED"
+    assert json.loads(ask("story-2").body)["run_id"] != json.loads(first.body)["run_id"]
+
+
 def test_board_shows_only_the_latest_storm(local):
     sid = local.seed()
     storm(local, sid, unique=4, stock=2, replays=1)

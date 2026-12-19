@@ -45,6 +45,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
     scenario = SCENARIOS[meta["scenario"]]
     board = {
         "sid": sid,
+        "round_id": meta.get("round_id", meta["created_at"]),  # older sessions have none
         "server_time": iso(now),
         "ai_enabled": meta["ai_enabled"],
         "volunteers": scenario.VOLUNTEERS,

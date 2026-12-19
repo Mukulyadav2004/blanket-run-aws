@@ -9,6 +9,7 @@ from aws_lambda_powertools.logging import correlation_paths
 from blanketrun.api.board import build_board
 from blanketrun.api.errors import ApiError, install_error_handlers, json_response
 from blanketrun.api.events import MUNICIPAL_VAN
+from blanketrun.api.once import once, once_config
 from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
 from blanketrun.common.metrics import count, metrics
 from blanketrun.common.store import count_refused, get_table, load_session, replace_session, set_switch, write_items
@@ -176,9 +177,13 @@ def _switch(sid: str, name: str):
 def reset(sid: str):
     """Start the same session over. Timers of removed claims find nothing to do."""
     scenario = SCENARIOS[session_meta(sid)["scenario"]]
-    replace_session(get_table(), sid, scenario.build(sid, utc_now()))
-    logger.info("Session reset", extra={"sid": sid})
-    return json_response(200, {"sid": sid})
+
+    def start_over() -> dict:
+        replace_session(get_table(), sid, scenario.build(sid, utc_now()))
+        logger.info("Session reset", extra={"sid": sid})
+        return {"sid": sid}
+
+    return once(app, sid, "reset", {}, start_over)
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP, clear_state=True)
@@ -189,5 +194,6 @@ def handler(event, context):
     if actor:
         logger.append_keys(actor=actor)
     count("Requests")
-    idempotency_config.register_lambda_context(context)  # lets a record of a timed-out call expire
+    for config in (idempotency_config, once_config):
+        config.register_lambda_context(context)  # lets a record of a timed-out call expire
     return app.resolve(event, context)
