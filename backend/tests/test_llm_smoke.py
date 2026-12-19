@@ -41,7 +41,8 @@ def test_it_prints_the_provider_the_choice_the_message_and_the_time(smoke, capsy
 
 def test_a_failure_is_one_line_and_not_a_success(smoke, capsys):
     assert smoke(RuntimeError("Operation not allowed")) == 1
-    assert "FAILED    RuntimeError: Operation not allowed" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "FAILED    RuntimeError: Operation not allowed" in shown and "latency" in shown
 
 
 def test_an_answer_the_app_would_refuse_is_not_a_success(smoke, capsys):

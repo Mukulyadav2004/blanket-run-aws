@@ -16,7 +16,7 @@ from blanketrun.common.topology import BEDROCK_REGION, GROQ_KEY_PARAMETER, GROQ_
 
 GROQ_URL = "https://api.groq.com/openai/v1"
 # Provider -> the decision_source of a proposal it worded.
-SOURCES = {"bedrock": "BEDROCK_NOVA", "groq": "GROQ_LLAMA"}
+SOURCES = {"bedrock": "BEDROCK_NOVA", "groq": "GROQ"}
 CONNECT_SECONDS, READ_SECONDS = 3, 8
 
 
@@ -53,6 +53,9 @@ def _groq():
     from openai import Timeout
     from strands.models.openai import OpenAIModel
 
+    model = os.environ.get("LLM_MODEL") or GROQ_MODEL
+    # These models think before they answer. This choice is small, and the time is short.
+    params = {"reasoning_effort": "low"} if model.startswith("openai/gpt-oss") else {}
     return OpenAIModel(
         client_args={
             "api_key": _groq_key(),
@@ -60,7 +63,8 @@ def _groq():
             "timeout": Timeout(READ_SECONDS, connect=CONNECT_SECONDS),
             "max_retries": 1,
         },
-        model_id=os.environ.get("LLM_MODEL") or GROQ_MODEL,
+        model_id=model,
+        params=params,
         stream=False,
     )
 

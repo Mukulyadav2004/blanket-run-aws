@@ -69,7 +69,7 @@ export interface Reroute {
   qty: number
   detour_km: number
   stale: boolean
-  decision_source: 'BEDROCK_NOVA' | 'GROQ_LLAMA' | 'DETERMINISTIC_FALLBACK'
+  decision_source: 'BEDROCK_NOVA' | 'GROQ' | 'DETERMINISTIC_FALLBACK'
   rationale: string
   volunteer_message: string
   status: RerouteStatus

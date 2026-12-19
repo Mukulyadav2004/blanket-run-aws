@@ -1,7 +1,7 @@
 """Ask the configured language model to word one fixed reroute question, the way ReconcilerFn does.
 
 Reads LLM_PROVIDER (groq, bedrock or none), LLM_MODEL and REGION. It calls the real provider with your own
-AWS sign-in, and writes nothing. Run it with `make llm-smoke`.
+AWS sign-in, and writes nothing. Like the app, it waits 10 seconds at most. Run it with `make llm-smoke`.
 """
 
 import os
@@ -33,8 +33,12 @@ def main() -> int:
     print(f"provider  {llm.provider()}")
     started = time.perf_counter()
     try:
-        answer = wording._ask(OPTIONS, "BLANKET_WOOL", QTY, LEAVING, code_frost=False)
-        seconds = time.perf_counter() - started
+        try:
+            answer = wording._within(
+                AI_SECONDS, lambda: wording._ask(OPTIONS, "BLANKET_WOOL", QTY, LEAVING, code_frost=False)
+            )
+        finally:
+            print(f"latency   {time.perf_counter() - started:.1f} s, of at most {AI_SECONDS}")
         wording._check(answer, OPTIONS, QTY, {option.name for option in OPTIONS})
     except wording.Rejected as error:
         print(f"REJECTED  {error.reason}: {error}. The app would use the standard message.")
@@ -45,7 +49,6 @@ def main() -> int:
         return 1
     print(f"choice    {answer.choice} ({OPTIONS[answer.choice].name})")
     print(f"message   {answer.volunteer_message}")
-    print(f"latency   {seconds:.1f} s" + (", too slow for the app" if seconds > AI_SECONDS else ""))
     return 0
 
 

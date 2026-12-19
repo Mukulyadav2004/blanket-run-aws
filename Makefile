@@ -44,6 +44,7 @@ test-backend:
 test-infra:
 	$(PYTHON) -m pytest -q infra/tests
 
+# LLM_MODEL is the model on Groq; left out, it is openai/gpt-oss-120b (GROQ_MODEL in common/topology.py).
 # Settings of a deploy, from the command line or the environment. docs/DEPLOY.md explains them.
 # One that is left out goes back to its default, so pass the same ones every time.
 OUTPUTS := $(CURDIR)/build/outputs.json

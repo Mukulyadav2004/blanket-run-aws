@@ -25,6 +25,6 @@ export const volunteerName = (board: Board, id: string) =>
 /** Who worded a reroute question, for the pill on its card. */
 export function writtenBy(source: Reroute['decision_source']): string {
   if (source === 'BEDROCK_NOVA') return 'Written by Nova AI'
-  if (source === 'GROQ_LLAMA') return 'Written by AI (Llama on Groq)'
+  if (source === 'GROQ') return 'Written by AI (on Groq)'
   return 'Standard message'
 }

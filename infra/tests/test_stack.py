@@ -171,7 +171,7 @@ KILL_SWITCH = {
 def test_with_groq_the_reconciler_may_read_the_key_and_nothing_else(tmp_path, context):
     template = synth(tmp_path, **context)
     environment, statements = reconciler(template)
-    assert (environment["LLM_PROVIDER"], environment["LLM_MODEL"]) == ("groq", "llama-3.3-70b-versatile")
+    assert (environment["LLM_PROVIDER"], environment["LLM_MODEL"]) == ("groq", "openai/gpt-oss-120b")
     key = arn("ssm", "parameter/blanketrun/groq_api_key")
     assert statements == [
         {"Action": "ssm:GetParameter", "Effect": "Allow", "Resource": key},
@@ -207,7 +207,7 @@ def test_without_a_provider_the_reconciler_may_use_no_model(tmp_path):
 
 
 def test_the_groq_model_can_be_chosen_and_a_provider_typo_is_reported(tmp_path):
-    assert reconciler(synth(tmp_path, llmModel="openai/gpt-oss-120b"))[0]["LLM_MODEL"] == "openai/gpt-oss-120b"
+    assert reconciler(synth(tmp_path, llmModel="openai/gpt-oss-20b"))[0]["LLM_MODEL"] == "openai/gpt-oss-20b"
     with pytest.raises(ValueError, match="llmProvider"):
         synth(tmp_path, llmProvider="gorq")
 

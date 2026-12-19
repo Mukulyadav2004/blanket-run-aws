@@ -63,7 +63,7 @@ class Monitoring(Construct):
                     graph(
                         "Reroutes proposed",
                         _count("RerouteProposed", "Written by Nova AI", decision_source="BEDROCK_NOVA"),
-                        _count("RerouteProposed", "Written by AI (Llama on Groq)", decision_source="GROQ_LLAMA"),
+                        _count("RerouteProposed", "Written by AI (on Groq)", decision_source="GROQ"),
                         _count("RerouteProposed", "Standard message", decision_source="DETERMINISTIC_FALLBACK"),
                     ),
                 ],

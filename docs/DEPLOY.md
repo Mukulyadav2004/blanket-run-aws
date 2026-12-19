@@ -35,7 +35,7 @@ Groq runs the AI model that words the reroute messages. Create a free API key at
 | `unset GROQ_API_KEY` | Makes this Terminal window forget the key. | It prints nothing. |
 | `make llm-smoke LLM_PROVIDER=groq` | Asks the model one test question, as the app would. | A choice, a message in Hinglish, and a latency below 10 seconds. |
 
-**If the last command says that the model does not exist or that you have no access to it:** on 19 December 2026, Groq listed the default, `llama-3.3-70b-versatile`, for enterprise customers only. Its replacement is `openai/gpt-oss-120b`. Try `make llm-smoke LLM_PROVIDER=groq LLM_MODEL=openai/gpt-oss-120b`. If that works, run `export LLM_MODEL=openai/gpt-oss-120b` before every `make deploy`. The app's label would still say "Llama on Groq".
+If the last command says that the model does not exist, Groq may have retired it. Pick another one from https://console.groq.com/docs/models, try it with `make llm-smoke LLM_PROVIDER=groq LLM_MODEL=<model>`, and `export LLM_MODEL=<model>` before every `make deploy`.
 
 Without a working key or model, the app still works and uses standard messages.
 
@@ -88,7 +88,7 @@ Reload the page. The board opens.
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
 - In the judge console, "Run the storm" passes all its checks.
 - "Play the whole story" reaches the end. It takes about two minutes.
-- Maya's question says "Written by AI (Llama on Groq)", or "Written by Nova AI" with Bedrock. "Standard message" means that the AI did not answer. Everything else works anyway.
+- Maya's question says "Written by AI (on Groq)", or "Written by Nova AI" with Bedrock. "Standard message" means that the AI did not answer. Everything else works anyway.
 
 ## Deploying again
 
@@ -102,7 +102,7 @@ If the web app changed, run `make web-zip` again and upload the new file to the 
 | `ALERT_EMAIL` | Who gets the coordinator's alerts | Nobody gets them |
 | `REGION` | AWS Region of the stack. Use the same one for bootstrap and in the commands above | `ap-southeast-2` |
 | `LLM_PROVIDER` | Who words the reroute messages: `groq`, `bedrock` (Amazon Nova Lite) or `none` | `groq` |
-| `LLM_MODEL` | The model on Groq. Ignored with `bedrock` | `llama-3.3-70b-versatile` |
+| `LLM_MODEL` | The model on Groq. Ignored with `bedrock` | `openai/gpt-oss-120b` |
 | `AI_AVAILABLE` | `false` deploys without AI. Standard messages are used | `true` |
 
 ### Switch to Amazon Bedrock

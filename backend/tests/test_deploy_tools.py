@@ -58,14 +58,14 @@ def test_deploy_passes_its_settings_on_to_cdk():
         "deploy",
         WEB_ORIGIN="https://staging.abc.amplifyapp.com",
         LLM_PROVIDER="groq",
-        LLM_MODEL="openai/gpt-oss-120b",
+        LLM_MODEL="openai/gpt-oss-20b",
         AI_AVAILABLE="false",
         ALERT_EMAIL="coordinator@example.org",
     )
     for setting in (
         "-c webOrigin='https://staging.abc.amplifyapp.com'",
         "-c llmProvider='groq'",
-        "-c llmModel='openai/gpt-oss-120b'",
+        "-c llmModel='openai/gpt-oss-20b'",
         "-c aiAvailable='false'",
         "-c alertEmail='coordinator@example.org'",
     ):
