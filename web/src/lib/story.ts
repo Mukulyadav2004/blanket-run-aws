@@ -7,6 +7,8 @@ import { amount, hubName, shelterName, volunteerName } from './words'
 export const STEPS = 5
 const VAN_SHELTER = 'a'
 const JUDGE = 'judge'
+/** Longer than any pickup time, so the story ends even if a timer is stuck. */
+const LAST_TIMERS_S = 90
 
 export interface Caption {
   step: number
@@ -146,7 +148,19 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
   await look()
   await sleep(2500)
   show(JUDGE)
+  await settled()
   say({ step: 5, text: `${amount(trip.qty, trip.sku)} delivered to ${goal}. Every one of them is accounted for.` })
+
+  /** Once the story has said its last word, no number may change by itself. So wait for every pickup timer. */
+  async function settled(): Promise<void> {
+    for (let left = LAST_TIMERS_S; left > 0; left--) {
+      const open = (await look()).claims.filter((c) => c.status === 'CLAIMED')
+      if (open.length === 0) return
+      const until = Math.max(...open.map((c) => Date.parse(c.lease_expires_at!)))
+      say({ step: 5, text: 'The last pickup timers run out. What nobody picked up goes back.', until })
+      await sleep(1000)
+    }
+  }
 
   /** Rohit's claim of this round, made here or by another page. */
   async function abandoned(): Promise<Claim> {

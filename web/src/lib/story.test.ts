@@ -83,7 +83,7 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
     playStory({
       sid: 's',
       look: async () => {
-        const made = board.claims[1]
+        const made = board.claims.find((c) => c.claim_id === 'c')
         if (made && expires && ++looks > 3) made.status = 'EXPIRED'
         return board
       },
@@ -104,6 +104,28 @@ test('a fresh board plays storm, abandoned pickup, van, accept and delivery, eac
   ])
   expect([...new Set(said.map((c) => c.step))]).toEqual([1, 2, 3, 4, 5])
   expect(said.at(-1)!.text).toContain('15 blankets delivered to Shelter B')
+})
+
+test('the last words wait until no pickup timer is running', async () => {
+  const { play, said, board } = theatre()
+  const storm = { claim_id: 'storm', volunteer_id: 'vol:sim-01', status: 'CLAIMED', qty: 1, lease_expires_at: at(75) }
+  board.claims.push(storm as never)
+  let looks = 0
+  const statusAtTheEnd: string[] = []
+  const claims = board.claims
+  Object.defineProperty(board, 'claims', {
+    get: () => {
+      if (said.at(-1)?.text.startsWith('The last pickup timers') && ++looks > 3) storm.status = 'EXPIRED'
+      return claims
+    },
+  })
+  said.push = (caption) => {
+    if (caption.text.includes('accounted for')) statusAtTheEnd.push(storm.status)
+    return Array.prototype.push.call(said, caption)
+  }
+  await play()
+  expect(said.some((c) => c.until === Date.parse(at(75)))).toBe(true)
+  expect(statusAtTheEnd).toEqual(['EXPIRED'])
 })
 
 test('a board that was used before is reset first', async () => {

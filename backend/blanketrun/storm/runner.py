@@ -23,6 +23,7 @@ logger = Logger()
 CLIENT_RETRIES = 5
 CLIENT_RETRY_DELAY_S = 0.25
 BARRIER_TIMEOUT_S = 10
+PICKUP_LEASE_S = 15  # short, so the storm is over for good soon after its report
 
 
 @dataclass
@@ -45,7 +46,7 @@ def run_storm(meta: dict, sid: str, unique: int, replays: int, stock: int) -> di
             "actor": f"vol:sim-{number:02d}",
             "idem_key": str(uuid.uuid4()),
             "body": {"hub_id": place, "shelter_id": place, "sku": SKU, "qty": 1},
-            "pickup_lease_s": int(meta["pickup_lease_s"]),
+            "pickup_lease_s": PICKUP_LEASE_S,
             "ttl": ttl,
             "simulated": True,
         }

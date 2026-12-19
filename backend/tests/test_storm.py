@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -43,6 +44,9 @@ def test_default_storm_commits_exactly_the_stock(local):
     simulated = [i for i in items if i["entity_type"] == "CLAIM" and i["simulated"]]
     assert len(simulated) == 10
     assert all(i["volunteer_id"].startswith("vol:sim-") for i in simulated)
+    for claim in simulated:
+        lease = datetime.fromisoformat(claim["lease_expires_at"]) - datetime.fromisoformat(claim["created_at"])
+        assert lease == timedelta(seconds=15)
 
 
 def test_a_repeated_storm_request_gets_the_first_result(local):
