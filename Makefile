@@ -6,7 +6,7 @@ CDK    ?= npx --yes aws-cdk@2
 REGION ?= ap-southeast-2
 export REGION
 
-.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip storm-http invariants verify
+.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip llm-smoke storm-http invariants verify
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -74,6 +74,11 @@ local:
 web:
 	[ -d web/node_modules ] || npm ci --prefix web
 	cd web && npm run dev
+
+# One real call to the language model, with your own AWS sign-in: make llm-smoke LLM_PROVIDER=groq (or bedrock).
+llm-smoke: export LLM_PROVIDER := $(or $(LLM_PROVIDER),groq)
+llm-smoke:
+	@$(PYTHON) scripts/llm_smoke.py
 
 # Concurrent claims over HTTP, against `make local` or URL=<ApiUrl>.
 storm-http:
