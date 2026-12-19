@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { countdown } from '../lib/time'
 import type { Board, Claim, Reroute } from '../lib/types'
 import { amount, shelterName, writtenBy } from '../lib/words'
@@ -17,8 +18,12 @@ interface Props {
 export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecline }: Props) {
   const from = shelterName(board, reroute.from_shelter)
   const to = shelterName(board, reroute.to_shelter)
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' }) // the question and both answers, without any scrolling
+  }, [reroute.reroute_id])
   return (
-    <article className="rounded-box border-2 border-lamp bg-dusk p-4 sm:p-5">
+    <article ref={card} className="rounded-box border-2 border-lamp bg-dusk p-4 sm:p-5">
       <p className="text-mist">{from} has enough now.</p>
       <h3 className="mt-1 text-2xl font-bold">
         Take your {amount(reroute.qty, reroute.sku)} to {to}?

@@ -50,7 +50,7 @@ function Page() {
 
   const View = VIEWS[viewOf(actor)]
   return (
-    <div className="min-h-dvh pb-24 md:pb-10">
+    <div className="min-h-dvh pb-32 md:pb-10">
       <Header />
       <EarlierBanner />
       <FrostBanner />

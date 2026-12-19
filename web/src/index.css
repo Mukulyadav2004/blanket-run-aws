@@ -24,6 +24,13 @@
     font-size: 17px;
     line-height: 1.45;
     color-scheme: dark;
+
+    /* What scrolls into view stays clear of the story bar at the top, and of the tab bar on a phone. */
+    scroll-padding: calc(var(--story-bar, 0px) + 0.75rem) 0 6rem;
+
+    @media (width >= 48rem) {
+      scroll-padding-bottom: 0.75rem;
+    }
   }
 
   h1,

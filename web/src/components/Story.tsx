@@ -19,6 +19,7 @@ export function Story() {
   const [caption, setCaption] = useState<Caption>({ step: 1, text: '' })
   const look = useRef(refresh)
   look.current = refresh
+  const bar = useStoryBar()
   const [flight] = useState(singleFlight)
   const startedAt = useRef(0)
   useEffect(() => flight.stop, [flight])
@@ -84,7 +85,7 @@ export function Story() {
   }
 
   return (
-    <section aria-label="The story" className="sticky top-0 z-[1100] border-b border-line bg-rise">
+    <section ref={bar} aria-label="The story" className="sticky top-0 z-[1100] border-b border-line bg-rise">
       <div
         className={`mx-auto grid max-w-6xl gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-6 ${
           phase === 'playing' ? 'grid-cols-[1fr_auto] items-center' : ''
@@ -125,6 +126,22 @@ export function Story() {
       </div>
     </section>
   )
+}
+
+/** Tells the rest of the page how much of its top the bar covers, as --story-bar. Nothing while there is no bar. */
+function useStoryBar() {
+  return useCallback((bar: HTMLElement | null) => {
+    if (!bar) return
+    const { style } = document.documentElement
+    const measure = () => style.setProperty('--story-bar', `${bar.offsetHeight}px`)
+    const resized = new ResizeObserver(measure)
+    resized.observe(bar)
+    measure()
+    return () => {
+      resized.disconnect()
+      style.removeProperty('--story-bar')
+    }
+  }, [])
 }
 
 /** On a phone, scroll past the header, so the caption and the card it talks about fit on one screen. */

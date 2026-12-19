@@ -72,7 +72,7 @@ export function Volunteer() {
         {finished.length > 0 && <Finished board={board} claims={finished.slice(0, 3)} />}
       </section>
 
-      <div className="md:sticky md:top-4 md:col-start-2 md:row-span-2 md:row-start-1">
+      <div className="md:sticky md:top-[calc(var(--story-bar,0px)+1rem)] md:col-start-2 md:row-span-2 md:row-start-1">
         <Map board={board} reroutes={onMap} />
       </div>
 

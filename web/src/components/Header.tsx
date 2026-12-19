@@ -78,11 +78,11 @@ function PersonaSwitcher() {
   const { board, actor, setActor } = useSession()
   return (
     <label className="flex items-center gap-2">
-      <span className="text-mist">Acting as:</span>
+      <span className="whitespace-nowrap text-mist">Acting as:</span>
       <select
         value={actor}
         onChange={(event) => setActor(event.target.value)}
-        className="min-h-11 max-w-44 rounded-[10px] border border-line bg-dusk px-2 font-semibold text-ellipsis"
+        className="min-h-11 w-40 truncate rounded-[10px] border border-line bg-dusk px-2 font-semibold"
       >
         <optgroup label="Volunteers">
           {board.volunteers.map((v) => (
