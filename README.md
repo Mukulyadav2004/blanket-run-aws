@@ -32,6 +32,7 @@ make web                                         # the web app on http://localho
 make invariants SID=<sid> LOCAL=1                # check a session of the local server
 
 make deploy                                      # build the Lambdas and deploy; first time: see docs/DEPLOY.md
+make llm-smoke LLM_PROVIDER=groq                 # one real call to the language model (or bedrock)
 make web-zip                                     # build/web.zip for Amplify, pointed at the deployed API
 
 curl -X POST "$ApiUrl/sessions"                  # returns {"sid": "..."}

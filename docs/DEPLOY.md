@@ -24,7 +24,22 @@ You need an AWS account (sign up at https://aws.amazon.com), plus Python 3.12 an
 | `export AWS_PROFILE=blanketrun` | Uses that profile in this Terminal window. **Repeat it in every new window.** | It prints nothing. |
 | `aws sts get-caller-identity --query Account --output text` | Asks AWS who you are. | Your 12-digit account number. You need it in the next step. |
 
-## 3. Deploy the backend
+## 3. Give the app its AI key (once)
+
+Groq runs the AI model that words the reroute messages. Create a free API key at https://console.groq.com/keys. The key goes straight into AWS: never put it in a file of this repository, and never print it.
+
+| Command | What it does | Success looks like |
+|---|---|---|
+| `read -rs GROQ_API_KEY` | Waits for the key. Paste it and press Return. | It shows nothing, not even while you paste. |
+| `aws ssm put-parameter --name /blanketrun/groq_api_key --type SecureString --value "$GROQ_API_KEY" --region ap-southeast-2` | Stores the key encrypted in your AWS account. Add `--overwrite` to replace an older key. | A few lines with `"Version": 1`. |
+| `unset GROQ_API_KEY` | Makes this Terminal window forget the key. | It prints nothing. |
+| `make llm-smoke LLM_PROVIDER=groq` | Asks the model one test question, as the app would. | A choice, a message in Hinglish, and a latency below 10 seconds. |
+
+**If the last command says that the model does not exist or that you have no access to it:** on 19 December 2026, Groq listed the default, `llama-3.3-70b-versatile`, for enterprise customers only. Its replacement is `openai/gpt-oss-120b`. Try `make llm-smoke LLM_PROVIDER=groq LLM_MODEL=openai/gpt-oss-120b`. If that works, run `export LLM_MODEL=openai/gpt-oss-120b` before every `make deploy`. The app's label would still say "Llama on Groq".
+
+Without a working key or model, the app still works and uses standard messages.
+
+## 4. Deploy the backend
 
 Replace the example address with the one that should get the coordinator's alerts.
 
@@ -43,7 +58,7 @@ Check that the backend answers:
 | `curl -X POST <ApiUrl>/sessions` | Creates a demo board. | `{"sid":"…"}` with eight letters and digits. |
 | `make invariants SID=<sid>` | Checks that board's numbers in the database. | Every line starts with `PASS`. |
 
-## 4. Put the web app online
+## 5. Put the web app online
 
 | Command | What it does | Success looks like |
 |---|---|---|
@@ -67,7 +82,7 @@ The page opens, but it says that Blanket Run can't be reached. That is expected:
 
 Reload the page. The board opens.
 
-## 5. Check that it all works
+## 6. Check that it all works
 
 - The badge in the header says **Live**, not "Polling".
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
@@ -90,8 +105,21 @@ If the web app changed, run `make web-zip` again and upload the new file to the 
 | `LLM_MODEL` | The model on Groq. Ignored with `bedrock` | `llama-3.3-70b-versatile` |
 | `AI_AVAILABLE` | `false` deploys without AI. Standard messages are used | `true` |
 
+### Switch to Amazon Bedrock
+
+Bedrock refuses Nova Lite on this account for now, and a support case is open. Once AWS has solved it:
+
+| Command | What it does | Success looks like |
+|---|---|---|
+| `make llm-smoke LLM_PROVIDER=bedrock` | Asks Nova Lite one test question. | A choice, a message and a latency. `Operation not allowed` means that Bedrock is still blocked. |
+| `LLM_PROVIDER=bedrock make deploy` | Deploys again, with Nova Lite instead of Groq. Set `ALERT_EMAIL` and `WEB_ORIGIN` as for every deploy. | "Deployed." New reroute questions say "Written by Nova AI". |
+
+To stay on Bedrock, run `export LLM_PROVIDER=bedrock` before later deploys. Without it, a deploy goes back to Groq.
+
+### Switch AI off
+
 To switch AI off at once, without a deploy (it takes up to a minute):
-`aws ssm put-parameter --name /blanketrun/ai_enabled --value false --type String --overwrite`.
+`aws ssm put-parameter --name /blanketrun/ai_enabled --value false --type String --overwrite --region ap-southeast-2`.
 Use `--value true` to switch it on again. A deploy never changes this switch.
 
 ## If something goes wrong
@@ -99,8 +127,9 @@ Use `--value true` to switch it on again. A deploy never changes this switch.
 | What you see | What to do |
 |---|---|
 | `Unable to resolve AWS account`, `ExpiredToken` or `Could not load credentials` | `export AWS_PROFILE=blanketrun`, then `aws login --profile signin`. Try again. |
-| `This stack uses assets, so the toolkit stack must be deployed` | The bootstrap command from step 3 has not run for this account and Region. |
+| `This stack uses assets, so the toolkit stack must be deployed` | The bootstrap command from step 4 has not run for this account and Region. |
 | `make deploy` ends with `ROLLBACK_COMPLETE` | Open https://ap-southeast-2.console.aws.amazon.com/cloudformation/, choose `BlanketRunStack`, then **Events**. The oldest red line has the reason. Fix it and run `make deploy` again. If that refuses to start, delete the stack there first. |
+| Reroute questions say "Standard message" | Run `make llm-smoke` with the provider you deployed; it prints the reason. If you stored the Groq key after the deploy, the next question uses it. If you replaced a key, the old one can stay in use until the next `make deploy` that changes something, or until AWS restarts the function. |
 | The web app can't reach Blanket Run | Compare `WEB_ORIGIN` with the address bar, then run `make deploy` again. |
 | `AccessDenied` at the web address | The zip was packed by hand. Use `make web-zip`, which puts the files at the top of the zip. |
 
