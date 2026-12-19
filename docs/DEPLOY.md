@@ -86,6 +86,8 @@ If the web app changed, run `make web-zip` again and upload the new file to the 
 | `WEB_ORIGIN` | Address of the deployed web app | Only `http://localhost:5173` may call the API |
 | `ALERT_EMAIL` | Who gets the coordinator's alerts | Nobody gets them |
 | `REGION` | AWS Region of the stack. Use the same one for bootstrap and in the commands above | `ap-southeast-2` |
+| `LLM_PROVIDER` | Who words the reroute messages: `groq`, `bedrock` (Amazon Nova Lite) or `none` | `groq` |
+| `LLM_MODEL` | The model on Groq. Ignored with `bedrock` | `llama-3.3-70b-versatile` |
 | `AI_AVAILABLE` | `false` deploys without AI. Standard messages are used | `true` |
 
 To switch AI off at once, without a deploy (it takes up to a minute):

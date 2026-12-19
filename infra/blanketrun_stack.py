@@ -39,6 +39,8 @@ from blanketrun.common.topology import (  # noqa: E402
     CORS_ORIGINS,
     DEFAULT_THROTTLE,
     EVENTS_NAMESPACE,
+    GROQ_KEY_PARAMETER,
+    GROQ_MODEL,
     HTTP_FUNCTIONS,
     IDEMPOTENCY_TABLE,
     LEASE_HANDLER,
@@ -251,30 +253,54 @@ class BlanketRunStack(Stack):
         return reconciler_fn
 
     def _allow_ai(self, reconciler_fn: lambda_.Function) -> None:
-        """Let the reconciler call Nova Lite, and read the operator's kill switch."""
-        reconciler_fn.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["bedrock:InvokeModel"],
-                resources=[f"arn:aws:bedrock:{BEDROCK_REGION}::foundation-model/{NOVA_MODEL}"],
+        """Let the reconciler use one language model, and read the operator's kill switch.
+
+        The context value llmProvider picks the model: groq (the default), bedrock or none.
+        """
+
+        def allow(action: str, resource: str, **conditions: dict[str, str]) -> None:
+            reconciler_fn.add_to_role_policy(
+                iam.PolicyStatement(actions=[action], resources=[resource], conditions=conditions or None)
             )
-        )
+
+        def parameter_arn(name: str) -> str:
+            return self.format_arn(
+                service="ssm",
+                resource="parameter",
+                resource_name=name.removeprefix("/"),
+                arn_format=ArnFormat.SLASH_RESOURCE_NAME,
+            )
+
+        provider = self.node.try_get_context("llmProvider") or "groq"
+        if provider == "groq":
+            # The operator stores the key. The stack only knows its name.
+            key = parameter_arn(GROQ_KEY_PARAMETER)
+            allow("ssm:GetParameter", key)
+            # IAM cannot name the AWS-managed key by its alias, so this limits what may be decrypted instead.
+            allow(
+                "kms:Decrypt",
+                self.format_arn(service="kms", resource="key", resource_name="*"),
+                StringEquals={
+                    "kms:ViaService": f"ssm.{self.region}.amazonaws.com",
+                    "kms:EncryptionContext:PARAMETER_ARN": key,
+                },
+            )
+            reconciler_fn.add_environment("LLM_MODEL", self.node.try_get_context("llmModel") or GROQ_MODEL)
+        elif provider == "bedrock":
+            allow("bedrock:InvokeModel", f"arn:aws:bedrock:{BEDROCK_REGION}::foundation-model/{NOVA_MODEL}")
+            reconciler_fn.add_environment("BEDROCK_REGION", BEDROCK_REGION)
+        elif provider != "none":
+            raise ValueError(f"llmProvider must be groq, bedrock or none, not {provider}")
 
         # The stack does not create the kill switch, so a deploy can never switch AI back on.
-        kill_switch = self.format_arn(
-            service="ssm",
-            resource="parameter",
-            resource_name=AI_PARAMETER.removeprefix("/"),
-            arn_format=ArnFormat.SLASH_RESOURCE_NAME,
-        )
-        reconciler_fn.add_to_role_policy(iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[kill_switch]))
+        allow("ssm:GetParameter", parameter_arn(AI_PARAMETER))
         available = str(self.node.try_get_context("aiAvailable")).lower()  # a string from -c, or a JSON boolean
         if available not in ("true", "false", "none"):
             raise ValueError(f"aiAvailable must be true or false, not {available}")
         for name, value in {
             "AI_AVAILABLE": "false" if available == "false" else "true",
             "AI_PARAMETER": AI_PARAMETER,
-            "BEDROCK_REGION": BEDROCK_REGION,
-            "LLM_PROVIDER": "bedrock",
+            "LLM_PROVIDER": provider,
         }.items():
             reconciler_fn.add_environment(name, value)
 

@@ -22,7 +22,8 @@ def tool(action, tmp_path):
 
 def dry_run(target, **settings):
     """What make would run. -n prints the commands and runs none of them."""
-    names = ("WEB_ORIGIN", "AI_AVAILABLE", "ALERT_EMAIL", "MAKEFLAGS", "MFLAGS", "MAKELEVEL")
+    settings_of_a_deploy = ("WEB_ORIGIN", "LLM_PROVIDER", "LLM_MODEL", "AI_AVAILABLE", "ALERT_EMAIL")
+    names = (*settings_of_a_deploy, "MAKEFLAGS", "MFLAGS", "MAKELEVEL")
     env = {name: value for name, value in os.environ.items() if name not in names}
     command = ["make", "-n", target, *(f"{name}={value}" for name, value in settings.items())]
     return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
@@ -56,11 +57,15 @@ def test_deploy_passes_its_settings_on_to_cdk():
     full = dry_run(
         "deploy",
         WEB_ORIGIN="https://staging.abc.amplifyapp.com",
+        LLM_PROVIDER="groq",
+        LLM_MODEL="openai/gpt-oss-120b",
         AI_AVAILABLE="false",
         ALERT_EMAIL="coordinator@example.org",
     )
     for setting in (
         "-c webOrigin='https://staging.abc.amplifyapp.com'",
+        "-c llmProvider='groq'",
+        "-c llmModel='openai/gpt-oss-120b'",
         "-c aiAvailable='false'",
         "-c alertEmail='coordinator@example.org'",
     ):

@@ -140,29 +140,76 @@ def test_api_and_router_can_start_the_reconciler(template):
     assert starters == {"ApiFn", "StreamRouterFn"}
 
 
-MODEL = "amazon.nova-lite-v1:0"
-
-
-def test_only_the_reconciler_may_call_only_nova_lite(tmp_path):
-    template = synth(tmp_path)
-    [(policy, statement)] = [
-        (name, statement)
+def reconciler(template):
+    """The environment of ReconcilerFn, and the AI-related statements of its policy, by action."""
+    [function] = [
+        fn["Properties"]
+        for fn in template.find_resources("AWS::Lambda::Function").values()
+        if fn["Properties"]["Handler"] == "blanketrun.reroute.handler.handler"
+    ]
+    statements = [
+        statement
         for name, policy in template.find_resources("AWS::IAM::Policy").items()
         for statement in policy["Properties"]["PolicyDocument"]["Statement"]
-        if "bedrock" in json.dumps(statement["Action"])
+        if name.startswith("ReconcilerFn") and str(statement["Action"]).startswith(("ssm:", "kms:", "bedrock:"))
     ]
-    assert policy.startswith("ReconcilerFn")
-    assert statement["Action"] == "bedrock:InvokeModel"
-    assert statement["Resource"] == f"arn:aws:bedrock:ap-southeast-2::foundation-model/{MODEL}"
-    template.has_resource_properties(
-        "AWS::Lambda::Function",
+    return function["Environment"]["Variables"], statements
+
+
+def arn(service, resource):
+    return {"Fn::Join": ["", ["arn:", {"Ref": "AWS::Partition"}, f":{service}:ap-southeast-2:123456789012:{resource}"]]}
+
+
+KILL_SWITCH = {
+    "Action": "ssm:GetParameter",
+    "Effect": "Allow",
+    "Resource": arn("ssm", "parameter/blanketrun/ai_enabled"),
+}
+
+
+@pytest.mark.parametrize("context", [{}, {"llmProvider": "groq"}])
+def test_with_groq_the_reconciler_may_read_the_key_and_nothing_else(tmp_path, context):
+    template = synth(tmp_path, **context)
+    environment, statements = reconciler(template)
+    assert (environment["LLM_PROVIDER"], environment["LLM_MODEL"]) == ("groq", "llama-3.3-70b-versatile")
+    key = arn("ssm", "parameter/blanketrun/groq_api_key")
+    assert statements == [
+        {"Action": "ssm:GetParameter", "Effect": "Allow", "Resource": key},
         {
-            "Handler": "blanketrun.reroute.handler.handler",
-            "Environment": {
-                "Variables": Match.object_like({"BEDROCK_REGION": "ap-southeast-2", "LLM_PROVIDER": "bedrock"})
+            "Action": "kms:Decrypt",
+            "Effect": "Allow",
+            "Resource": arn("kms", "key/*"),
+            "Condition": {
+                "StringEquals": {
+                    "kms:ViaService": "ssm.ap-southeast-2.amazonaws.com",
+                    "kms:EncryptionContext:PARAMETER_ARN": key,
+                }
             },
         },
-    )
+        KILL_SWITCH,
+    ]
+    assert functions_allowed_to(template, "groq_api_key") == {"ReconcilerFn"}
+
+
+def test_with_bedrock_the_reconciler_may_call_only_nova_lite_in_sydney(tmp_path):
+    template = synth(tmp_path, llmProvider="bedrock")
+    environment, statements = reconciler(template)
+    assert (environment["LLM_PROVIDER"], environment["BEDROCK_REGION"]) == ("bedrock", "ap-southeast-2")
+    nova = "arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.nova-lite-v1:0"
+    assert statements == [{"Action": "bedrock:InvokeModel", "Effect": "Allow", "Resource": nova}, KILL_SWITCH]
+    assert functions_allowed_to(template, "bedrock:") == {"ReconcilerFn"}
+
+
+def test_without_a_provider_the_reconciler_may_use_no_model(tmp_path):
+    environment, statements = reconciler(synth(tmp_path, llmProvider="none"))
+    assert environment["LLM_PROVIDER"] == "none"
+    assert statements == [KILL_SWITCH]
+
+
+def test_the_groq_model_can_be_chosen_and_a_provider_typo_is_reported(tmp_path):
+    assert reconciler(synth(tmp_path, llmModel="openai/gpt-oss-120b"))[0]["LLM_MODEL"] == "openai/gpt-oss-120b"
+    with pytest.raises(ValueError, match="llmProvider"):
+        synth(tmp_path, llmProvider="gorq")
 
 
 @pytest.mark.parametrize(("region", "expected"), [(None, "ap-southeast-2"), ("eu-west-1", "eu-west-1")])
@@ -177,7 +224,7 @@ def test_the_region_is_sydney_unless_told_otherwise(tmp_path, region, expected):
     assert manifest["artifacts"]["BlanketRunStack"]["environment"].endswith(f"/{expected}")
 
 
-def test_a_deploy_never_touches_the_ai_kill_switch(template):
+def test_a_deploy_creates_neither_the_kill_switch_nor_the_key(template):
     template.resource_count_is("AWS::SSM::Parameter", 0)
     assert functions_allowed_to(template, "ssm:GetParameter") == {"ReconcilerFn"}
     assert functions_allowed_to(template, ":parameter/blanketrun/ai_enabled") == {"ReconcilerFn"}

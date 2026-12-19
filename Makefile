@@ -48,7 +48,7 @@ test-infra:
 # One that is left out goes back to its default, so pass the same ones every time.
 OUTPUTS := $(CURDIR)/build/outputs.json
 setting = $(if $($(1)), -c $(2)='$($(1))')
-SETTINGS = $(call setting,WEB_ORIGIN,webOrigin)$(call setting,AI_AVAILABLE,aiAvailable)$(call setting,ALERT_EMAIL,alertEmail)
+SETTINGS = $(call setting,WEB_ORIGIN,webOrigin)$(call setting,LLM_PROVIDER,llmProvider)$(call setting,LLM_MODEL,llmModel)$(call setting,AI_AVAILABLE,aiAvailable)$(call setting,ALERT_EMAIL,alertEmail)
 
 deploy: build-lambda
 	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never --outputs-file $(OUTPUTS)$(SETTINGS)
