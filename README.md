@@ -4,6 +4,10 @@ A serverless dispatch ledger for winter blanket drives: volunteers claim stock f
 
 Built for the WeMakeDevs x AWS Winter Hacks (Dec 17–20, 2026).
 
+## Why the messages are in Hinglish
+
+When a shelter is full, the volunteer gets one question, worded by a language model or by a fixed template. It is in Hinglish, Hindi in Latin letters mixed with English, because that is how volunteers in Pune text each other. The rest of the app is in plain English, and the question itself is also asked in English above the message.
+
 ## AI tools used
 
 - Claude Code (Anthropic): implementation, from the project's build spec.

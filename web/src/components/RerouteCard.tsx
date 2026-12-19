@@ -28,7 +28,8 @@ export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecl
       <h3 className="mt-1 text-2xl font-bold">
         Take your {amount(reroute.qty, reroute.sku)} to {to}?
       </h3>
-      <blockquote className="my-3 rounded-[10px] bg-rise px-4 py-3 text-lg">{reroute.volunteer_message}</blockquote>
+      <blockquote className="mt-3 rounded-[10px] bg-rise px-4 py-3 text-lg">{reroute.volunteer_message}</blockquote>
+      <p className="mt-1 mb-3 text-sm text-mist">Message in Hinglish, as volunteers here write</p>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="mr-1 font-semibold">
           {reroute.detour_km > 0 ? `About ${reroute.detour_km.toFixed(1)} km extra` : 'No extra distance'}
