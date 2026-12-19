@@ -13,7 +13,7 @@ CONTEXT = SimpleNamespace(
     function_name="ApiFn",
     get_remaining_time_in_millis=lambda: 15_000,
     memory_limit_in_mb=512,
-    invoked_function_arn="arn:aws:lambda:ap-south-1:123456789012:function:ApiFn",
+    invoked_function_arn="arn:aws:lambda:ap-southeast-2:123456789012:function:ApiFn",
     aws_request_id="test-request",
 )
 

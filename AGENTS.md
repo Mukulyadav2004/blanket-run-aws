@@ -6,7 +6,7 @@ Every change to this repo must follow these rules.
 - Python 3.12, arm64 Lambdas, AWS Lambda Powertools v3 (Logger, Metrics, Tracer, APIGatewayHttpResolver).
 
 ## Infra
-- ONE AWS CDK stack in Python (`infra/`), stack name `BlanketRunStack`, region `ap-south-1`.
+- ONE AWS CDK stack in Python (`infra/`), stack name `BlanketRunStack`, region `ap-southeast-2` (Sydney; `REGION` overrides it).
 - Tests with pytest (backend + `aws_cdk.assertions`).
 
 ## Packaging (WITHOUT Docker)

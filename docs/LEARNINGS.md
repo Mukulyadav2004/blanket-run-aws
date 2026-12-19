@@ -32,9 +32,16 @@ Each was run against `make local` on 2026-12-18 instead. Repeat them on the depl
 
 - A version condition on a stock counter serializes all claims: 45 simultaneous claims with the same version let exactly one through. The counter guard alone is enough; version checks stay on the shelter-need edit.
 - DynamoDB ConditionExpressions have no arithmetic, so open_qty is maintained in the same transaction and compared directly.
-- Free-plan accounts cannot use Bedrock cross-Region inference; Nova reaches Mumbai only via APAC/global profiles, so Bedrock runs in-Region in us-east-1.
+- Free-plan accounts cannot use Bedrock cross-Region inference. The first plan, the stack in Mumbai with Nova in us-east-1, no longer holds: see "AWS constraints" below.
 - New accounts have reduced Lambda concurrency, so the 45-way storm runs as threads inside one Lambda; the HTTP storm is capped at 8 in flight.
 - DynamoDB TTL deletes asynchronously (typically within days), so leases use a Step Functions Wait to the exact deadline.
+
+## AWS constraints (Sat 19 Dec)
+
+- The account is on the Free plan as an AWS Project that only allows ap-southeast-2 (Sydney). ap-south-1 and us-east-1 are not available, so everything runs in Sydney.
+- The CLI uses `aws login`, which gives temporary credentials.
+- The account's Lambda concurrency limit is 10. The 45-way storm is threads inside one Lambda, and the HTTP storm has at most 8 requests in flight, so both stay under it.
+- Bedrock answers `ValidationException: Operation not allowed` for `amazon.nova-lite-v1:0` and `apac.amazon.nova-lite-v1:0` in ap-southeast-2. A support case is open.
 
 ## Web app, checked against `make local` (Fri 18 Dec)
 

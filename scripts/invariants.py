@@ -18,8 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from blanketrun.common.invariants import check
 from blanketrun.common.store import load_session
+from blanketrun.common.topology import DEFAULT_REGION
 
-REGION = "ap-south-1"
+REGION = os.environ.get("REGION") or DEFAULT_REGION
 STACK = "BlanketRunStack"
 
 

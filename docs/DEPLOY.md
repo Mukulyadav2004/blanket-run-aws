@@ -2,7 +2,7 @@
 
 For someone who has never used AWS, on a Mac. Run every command in the same Terminal window, from the folder of this repository. Commands that show `<...>` need a value from you.
 
-You need an AWS account (sign up at https://aws.amazon.com), plus Python 3.12 and Node.js on this computer. Everything runs in the Mumbai Region, `ap-south-1`. Only the AI model is called in `us-east-1`.
+You need an AWS account (sign up at https://aws.amazon.com), plus Python 3.12 and Node.js on this computer. Everything runs in the Sydney Region, `ap-southeast-2`, the only one this AWS account allows. `REGION=<region> make deploy` picks another one.
 
 ## 1. Get ready (once)
 
@@ -17,9 +17,9 @@ You need an AWS account (sign up at https://aws.amazon.com), plus Python 3.12 an
 
 | Command | What it does | Success looks like |
 |---|---|---|
-| `aws configure set region ap-south-1 --profile signin` | Remembers Mumbai as the Region for signing in. | It prints nothing. |
+| `aws configure set region ap-southeast-2 --profile signin` | Remembers Sydney as the Region for signing in. | It prints nothing. |
 | `aws login --profile signin` | Opens the browser, where you sign in to AWS as usual. No password or key is stored in this project. | The browser says you are signed in, and Terminal confirms it. |
-| `aws configure set region ap-south-1 --profile blanketrun` | Starts a second profile, the one the deploy tools use. | It prints nothing. |
+| `aws configure set region ap-southeast-2 --profile blanketrun` | Starts a second profile, the one the deploy tools use. | It prints nothing. |
 | `aws configure set credential_process "aws configure export-credentials --profile signin --format process" --profile blanketrun` | Lets that profile borrow your sign-in, also in tools that do not know `aws login`. | It prints nothing. |
 | `export AWS_PROFILE=blanketrun` | Uses that profile in this Terminal window. **Repeat it in every new window.** | It prints nothing. |
 | `aws sts get-caller-identity --query Account --output text` | Asks AWS who you are. | Your 12-digit account number. You need it in the next step. |
@@ -30,7 +30,7 @@ Replace the example address with the one that should get the coordinator's alert
 
 | Command | What it does | Success looks like |
 |---|---|---|
-| `npx --yes aws-cdk@2 bootstrap aws://<account-number>/ap-south-1` | Prepares your account for deployments. Needed once per account. | `Environment aws://…/ap-south-1 bootstrapped`. |
+| `npx --yes aws-cdk@2 bootstrap aws://<account-number>/ap-southeast-2` | Prepares your account for deployments. Needed once per account. | `Environment aws://…/ap-southeast-2 bootstrapped`. |
 | `export ALERT_EMAIL=coordinator@example.org` | Remembers the address for every `make deploy` in this window. | It prints nothing. |
 | `make deploy` | Packages the code and creates everything in AWS. This takes several minutes. | It ends with "Deployed." and three lines: `ApiUrl`, `EventsUrl` and `EventsKey`. |
 
@@ -52,7 +52,7 @@ Check that the backend answers:
 
 Now in the browser:
 
-1. Open https://ap-south-1.console.aws.amazon.com/amplify/ and choose to create (or deploy) an app.
+1. Open https://ap-southeast-2.console.aws.amazon.com/amplify/ and choose to create (or deploy) an app.
 2. Choose **Deploy without Git**, then **Next**.
 3. Name the app `blanket-run` and the branch `staging`. Choose drag and drop.
 4. Drop `web.zip` on the page and choose **Save and deploy**.
@@ -85,7 +85,7 @@ If the web app changed, run `make web-zip` again and upload the new file to the 
 |---|---|---|
 | `WEB_ORIGIN` | Address of the deployed web app | Only `http://localhost:5173` may call the API |
 | `ALERT_EMAIL` | Who gets the coordinator's alerts | Nobody gets them |
-| `BEDROCK_MODE` | `free`: Nova in us-east-1. `apac`: Nova through the Asia-Pacific profile, which free-plan accounts cannot use | `free` |
+| `REGION` | AWS Region of the stack. Use the same one for bootstrap and in the commands above | `ap-southeast-2` |
 | `AI_AVAILABLE` | `false` deploys without AI. Standard messages are used | `true` |
 
 To switch AI off at once, without a deploy (it takes up to a minute):
@@ -98,7 +98,7 @@ Use `--value true` to switch it on again. A deploy never changes this switch.
 |---|---|
 | `Unable to resolve AWS account`, `ExpiredToken` or `Could not load credentials` | `export AWS_PROFILE=blanketrun`, then `aws login --profile signin`. Try again. |
 | `This stack uses assets, so the toolkit stack must be deployed` | The bootstrap command from step 3 has not run for this account and Region. |
-| `make deploy` ends with `ROLLBACK_COMPLETE` | Open https://ap-south-1.console.aws.amazon.com/cloudformation/, choose `BlanketRunStack`, then **Events**. The oldest red line has the reason. Fix it and run `make deploy` again. If that refuses to start, delete the stack there first. |
+| `make deploy` ends with `ROLLBACK_COMPLETE` | Open https://ap-southeast-2.console.aws.amazon.com/cloudformation/, choose `BlanketRunStack`, then **Events**. The oldest red line has the reason. Fix it and run `make deploy` again. If that refuses to start, delete the stack there first. |
 | The web app can't reach Blanket Run | Compare `WEB_ORIGIN` with the address bar, then run `make deploy` again. |
 | `AccessDenied` at the web address | The zip was packed by hand. Use `make web-zip`, which puts the files at the top of the zip. |
 

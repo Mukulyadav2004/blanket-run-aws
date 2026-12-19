@@ -179,7 +179,7 @@ def test_the_kill_switch_is_on_until_the_operator_creates_it_and_off_when_unread
 def test_the_real_agent_can_be_built(monkeypatch):
     """Catches a Strands upgrade that changes its arguments. It makes no call."""
     monkeypatch.setenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
-    monkeypatch.setenv("BEDROCK_REGION", "us-east-1")
+    monkeypatch.setenv("BEDROCK_REGION", "ap-southeast-2")
     agent = wording._build_agent()
     assert agent.model.get_config()["model_id"] == "amazon.nova-lite-v1:0"
 

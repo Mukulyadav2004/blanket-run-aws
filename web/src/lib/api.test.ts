@@ -51,7 +51,7 @@ test.each([
 })
 
 test('only an API on AWS counts as running on AWS', () => {
-  expect(runsOnAws('https://abc123.execute-api.ap-south-1.amazonaws.com')).toBe(true)
+  expect(runsOnAws('https://abc123.execute-api.ap-southeast-2.amazonaws.com')).toBe(true)
   expect(runsOnAws('http://localhost:8787')).toBe(false)
   expect(runsOnAws('https://amazonaws.com.example.org')).toBe(false)
 })

@@ -2,6 +2,10 @@ VENV   := $(CURDIR)/.venv
 PYTHON := $(VENV)/bin/python
 CDK    ?= npx --yes aws-cdk@2
 
+# Where the stack lives. This AWS account allows only Sydney.
+REGION ?= ap-southeast-2
+export REGION
+
 .PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip storm-http invariants verify
 
 setup:
@@ -44,7 +48,7 @@ test-infra:
 # One that is left out goes back to its default, so pass the same ones every time.
 OUTPUTS := $(CURDIR)/build/outputs.json
 setting = $(if $($(1)), -c $(2)='$($(1))')
-SETTINGS = $(call setting,WEB_ORIGIN,webOrigin)$(call setting,BEDROCK_MODE,bedrockMode)$(call setting,AI_AVAILABLE,aiAvailable)$(call setting,ALERT_EMAIL,alertEmail)
+SETTINGS = $(call setting,WEB_ORIGIN,webOrigin)$(call setting,AI_AVAILABLE,aiAvailable)$(call setting,ALERT_EMAIL,alertEmail)
 
 deploy: build-lambda
 	cd infra && PATH="$(VENV)/bin:$$PATH" $(CDK) deploy --require-approval never --outputs-file $(OUTPUTS)$(SETTINGS)

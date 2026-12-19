@@ -45,6 +45,10 @@ WEATHER_EVERY_MINUTES = 30
 
 EVENTS_NAMESPACE = "sessions"  # pages listen on the channel /sessions/<sid>
 
+DEFAULT_REGION = "ap-southeast-2"  # Sydney; the environment variable REGION overrides it
+# Nova Lite is called in this Region, wherever the stack runs.
+BEDROCK_REGION = "ap-southeast-2"
+NOVA_MODEL = "amazon.nova-lite-v1:0"
 AI_PARAMETER = "/blanketrun/ai_enabled"  # the operator's kill switch for AI wording; missing means on
 
 DEFAULT_THROTTLE = (20, 40)

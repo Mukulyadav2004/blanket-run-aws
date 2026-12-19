@@ -136,8 +136,8 @@ def test_records_before_a_failure_are_still_published(calls, monkeypatch):
 def appsync(monkeypatch):
     """Answer the HTTP call to AppSync Events and return the requests it got."""
     requests, answer = [], {"successful": [{}], "failed": []}
-    monkeypatch.setenv("EVENTS_HOST", "abc.appsync-api.ap-south-1.amazonaws.com")
-    monkeypatch.setenv("AWS_REGION", "ap-south-1")
+    monkeypatch.setenv("EVENTS_HOST", "abc.appsync-api.ap-southeast-2.amazonaws.com")
+    monkeypatch.setenv("AWS_REGION", "ap-southeast-2")
 
     def urlopen(request, timeout):
         requests.append(request)
@@ -149,9 +149,9 @@ def appsync(monkeypatch):
 
 def test_publish_sends_a_signed_event_without_data(appsync):
     [request], _ = ports.publish("abcd1234") or appsync
-    assert request.full_url == "https://abc.appsync-api.ap-south-1.amazonaws.com/event"
+    assert request.full_url == "https://abc.appsync-api.ap-southeast-2.amazonaws.com/event"
     assert json.loads(request.data) == {"channel": "/sessions/abcd1234", "events": ['{"changed": true}']}
-    assert "/ap-south-1/appsync/aws4_request" in request.get_header("Authorization")
+    assert "/ap-southeast-2/appsync/aws4_request" in request.get_header("Authorization")
 
 
 def test_a_refused_event_is_an_error(appsync):
@@ -170,7 +170,7 @@ def test_without_an_events_api_publish_does_nothing(appsync, monkeypatch):
 def step_functions(monkeypatch):
     client = boto3.client("stepfunctions")
     monkeypatch.setattr(ports, "_client", lambda service: client)
-    monkeypatch.setenv("LEASE_STATE_MACHINE_ARN", "arn:aws:states:ap-south-1:123456789012:stateMachine:lease")
+    monkeypatch.setenv("LEASE_STATE_MACHINE_ARN", "arn:aws:states:ap-southeast-2:123456789012:stateMachine:lease")
     with Stubber(client) as stubber:
         yield stubber
 
@@ -178,9 +178,9 @@ def step_functions(monkeypatch):
 def test_start_lease_calls_step_functions(step_functions):
     step_functions.add_response(
         "start_execution",
-        {"executionArn": "arn:aws:states:ap-south-1:123456789012:execution:lease:n", "startDate": 0},
+        {"executionArn": "arn:aws:states:ap-southeast-2:123456789012:execution:lease:n", "startDate": 0},
         {
-            "stateMachineArn": "arn:aws:states:ap-south-1:123456789012:stateMachine:lease",
+            "stateMachineArn": "arn:aws:states:ap-southeast-2:123456789012:stateMachine:lease",
             "name": "n",
             "input": json.dumps({"sid": "s"}),
         },

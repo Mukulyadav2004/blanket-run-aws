@@ -18,7 +18,7 @@ def apply() -> None:
         AWS_ACCESS_KEY_ID="local",
         AWS_SECRET_ACCESS_KEY="local",
         AWS_SESSION_TOKEN="local",
-        AWS_DEFAULT_REGION="ap-south-1",
+        AWS_DEFAULT_REGION="ap-southeast-2",
         TABLE_NAME=MAIN_TABLE.name,
         IDEMPOTENCY_TABLE=IDEMPOTENCY_TABLE.name,
         AI_AVAILABLE="false",  # no Bedrock: the deterministic fallback is used

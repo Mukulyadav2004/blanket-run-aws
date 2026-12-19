@@ -110,8 +110,8 @@ def test_subjects_are_short_ascii():
 def test_alert_publishes_to_the_topic(monkeypatch):
     client = boto3.client("sns")
     monkeypatch.setattr(ports, "_client", lambda service: client)
-    monkeypatch.setenv("ALERT_TOPIC_ARN", "arn:aws:sns:ap-south-1:123456789012:alerts")
-    wanted = {"TopicArn": "arn:aws:sns:ap-south-1:123456789012:alerts", "Subject": "s", "Message": "m"}
+    monkeypatch.setenv("ALERT_TOPIC_ARN", "arn:aws:sns:ap-southeast-2:123456789012:alerts")
+    wanted = {"TopicArn": "arn:aws:sns:ap-southeast-2:123456789012:alerts", "Subject": "s", "Message": "m"}
     with Stubber(client) as stubber:
         stubber.add_response("publish", {"MessageId": "1"}, wanted)
         ports.alert("s", "m")

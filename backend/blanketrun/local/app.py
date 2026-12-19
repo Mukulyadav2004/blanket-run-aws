@@ -48,7 +48,7 @@ class LambdaContext:
     def __init__(self, function_name: str):
         self.function_name = function_name
         self.memory_limit_in_mb = 512
-        self.invoked_function_arn = f"arn:aws:lambda:ap-south-1:123456789012:function:{function_name}"
+        self.invoked_function_arn = f"arn:aws:lambda:ap-southeast-2:123456789012:function:{function_name}"
         self.aws_request_id = str(uuid.uuid4())
         self._deadline = time.monotonic() + TIMEOUT_MS / 1000
 

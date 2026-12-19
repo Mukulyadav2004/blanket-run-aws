@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUTS = {
-    "ApiUrl": "https://abc.execute-api.ap-south-1.amazonaws.com",
-    "EventsUrl": "https://xyz.appsync-api.ap-south-1.amazonaws.com/event",
+    "ApiUrl": "https://abc.execute-api.ap-southeast-2.amazonaws.com",
+    "EventsUrl": "https://xyz.appsync-api.ap-southeast-2.amazonaws.com/event",
     "EventsKey": "da2-example",
     "TableName": "BlanketRunTable",
 }
@@ -22,7 +22,7 @@ def tool(action, tmp_path):
 
 def dry_run(target, **settings):
     """What make would run. -n prints the commands and runs none of them."""
-    names = ("WEB_ORIGIN", "BEDROCK_MODE", "AI_AVAILABLE", "ALERT_EMAIL", "MAKEFLAGS", "MFLAGS", "MAKELEVEL")
+    names = ("WEB_ORIGIN", "AI_AVAILABLE", "ALERT_EMAIL", "MAKEFLAGS", "MFLAGS", "MAKELEVEL")
     env = {name: value for name, value in os.environ.items() if name not in names}
     command = ["make", "-n", target, *(f"{name}={value}" for name, value in settings.items())]
     return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
@@ -56,13 +56,11 @@ def test_deploy_passes_its_settings_on_to_cdk():
     full = dry_run(
         "deploy",
         WEB_ORIGIN="https://staging.abc.amplifyapp.com",
-        BEDROCK_MODE="apac",
         AI_AVAILABLE="false",
         ALERT_EMAIL="coordinator@example.org",
     )
     for setting in (
         "-c webOrigin='https://staging.abc.amplifyapp.com'",
-        "-c bedrockMode='apac'",
         "-c aiAvailable='false'",
         "-c alertEmail='coordinator@example.org'",
     ):

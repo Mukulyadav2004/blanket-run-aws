@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from blanketrun.common.topology import (  # noqa: E402
     AI_PARAMETER,
+    BEDROCK_REGION,
     CORS_EXPOSE_HEADERS,
     CORS_HEADERS,
     CORS_ORIGINS,
@@ -42,6 +43,7 @@ from blanketrun.common.topology import (  # noqa: E402
     IDEMPOTENCY_TABLE,
     LEASE_HANDLER,
     MAIN_TABLE,
+    NOVA_MODEL,
     RECONCILER_HANDLER,
     ROUTES,
     STREAM_BATCH_SIZE,
@@ -249,21 +251,13 @@ class BlanketRunStack(Stack):
         return reconciler_fn
 
     def _allow_ai(self, reconciler_fn: lambda_.Function) -> None:
-        """Let the reconciler call one Nova model. The context value bedrockMode picks where it runs."""
-        model = "amazon.nova-lite-v1:0"
-        mode = self.node.try_get_context("bedrockMode") or "free"
-        if mode == "free":  # free-plan accounts cannot use cross-Region inference
-            region, model_id = "us-east-1", model
-            resources = [f"arn:aws:bedrock:us-east-1::foundation-model/{model}"]
-        elif mode == "apac":
-            region, model_id = self.region, f"apac.{model}"
-            resources = [
-                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/{model_id}",
-                f"arn:aws:bedrock:*::foundation-model/{model}",
-            ]
-        else:
-            raise ValueError(f"bedrockMode must be free or apac, not {mode}")
-        reconciler_fn.add_to_role_policy(iam.PolicyStatement(actions=["bedrock:InvokeModel"], resources=resources))
+        """Let the reconciler call Nova Lite, and read the operator's kill switch."""
+        reconciler_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["bedrock:InvokeModel"],
+                resources=[f"arn:aws:bedrock:{BEDROCK_REGION}::foundation-model/{NOVA_MODEL}"],
+            )
+        )
 
         # The stack does not create the kill switch, so a deploy can never switch AI back on.
         kill_switch = self.format_arn(
@@ -279,8 +273,8 @@ class BlanketRunStack(Stack):
         for name, value in {
             "AI_AVAILABLE": "false" if available == "false" else "true",
             "AI_PARAMETER": AI_PARAMETER,
-            "BEDROCK_REGION": region,
-            "BEDROCK_MODEL_ID": model_id,
+            "BEDROCK_REGION": BEDROCK_REGION,
+            "BEDROCK_MODEL_ID": NOVA_MODEL,
         }.items():
             reconciler_fn.add_environment(name, value)
 

@@ -1,10 +1,16 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
 
 from blanketrun_stack import BlanketRunStack
+
+INFRA = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
@@ -137,28 +143,8 @@ def test_api_and_router_can_start_the_reconciler(template):
 MODEL = "amazon.nova-lite-v1:0"
 
 
-@pytest.mark.parametrize(
-    ("mode", "region", "model_id", "resources"),
-    [
-        ("free", "us-east-1", MODEL, [f"arn:aws:bedrock:us-east-1::foundation-model/{MODEL}"]),
-        (
-            "apac",
-            "ap-south-1",
-            f"apac.{MODEL}",
-            [
-                f"arn:aws:bedrock:ap-south-1:123456789012:inference-profile/apac.{MODEL}",
-                f"arn:aws:bedrock:*::foundation-model/{MODEL}",
-            ],
-        ),
-    ],
-)
-def test_only_the_reconciler_may_call_only_the_chosen_model(tmp_path, mode, region, model_id, resources):
-    (tmp_path / "placeholder.py").write_text("")
-    app = cdk.App(context={"bedrockMode": mode})
-    env = cdk.Environment(account="123456789012", region="ap-south-1")
-    stack = BlanketRunStack(app, "Stack", code_path=str(tmp_path), ai_code_path=str(tmp_path), env=env)
-    template = Template.from_stack(stack)
-
+def test_only_the_reconciler_may_call_only_nova_lite(tmp_path):
+    template = synth(tmp_path)
     [(policy, statement)] = [
         (name, statement)
         for name, policy in template.find_resources("AWS::IAM::Policy").items()
@@ -167,17 +153,28 @@ def test_only_the_reconciler_may_call_only_the_chosen_model(tmp_path, mode, regi
     ]
     assert policy.startswith("ReconcilerFn")
     assert statement["Action"] == "bedrock:InvokeModel"
-    allowed = statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]
-    assert allowed == resources
+    assert statement["Resource"] == f"arn:aws:bedrock:ap-southeast-2::foundation-model/{MODEL}"
     template.has_resource_properties(
         "AWS::Lambda::Function",
         {
             "Handler": "blanketrun.reroute.handler.handler",
             "Environment": {
-                "Variables": Match.object_like({"BEDROCK_REGION": region, "BEDROCK_MODEL_ID": model_id})
+                "Variables": Match.object_like({"BEDROCK_REGION": "ap-southeast-2", "BEDROCK_MODEL_ID": MODEL})
             },
         },
     )
+
+
+@pytest.mark.parametrize(("region", "expected"), [(None, "ap-southeast-2"), ("eu-west-1", "eu-west-1")])
+def test_the_region_is_sydney_unless_told_otherwise(tmp_path, region, expected):
+    """Runs the real app, as `cdk synth` does. Placeholder packages, so no build is needed."""
+    env = {name: value for name, value in os.environ.items() if name != "REGION"}
+    env |= {"CDK_OUTDIR": str(tmp_path), "CDK_DEFAULT_REGION": "us-west-2"} | ({"REGION": region} if region else {})
+    for package in ("core", "ai"):
+        (INFRA.parent / "build" / package).mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, "app.py"], cwd=INFRA, env=env, check=True)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["artifacts"]["BlanketRunStack"]["environment"].endswith(f"/{expected}")
 
 
 def test_a_deploy_never_touches_the_ai_kill_switch(template):
@@ -230,7 +227,7 @@ def test_the_web_app_may_call_the_api(template, tmp_path):
 
 def synth(tmp_path, **context):
     (tmp_path / "placeholder.py").write_text("")
-    env = cdk.Environment(account="123456789012", region="ap-south-1")
+    env = cdk.Environment(account="123456789012", region="ap-southeast-2")
     app = cdk.App(context=context)
     stack = BlanketRunStack(app, "Stack", code_path=str(tmp_path), ai_code_path=str(tmp_path), env=env)
     return Template.from_stack(stack)

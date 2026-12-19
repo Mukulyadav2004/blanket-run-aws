@@ -10,7 +10,7 @@
 - **T14, nothing fits:** if no claim fits the surplus, or no shelter can take a claim, the reconciler only logs a warning. A coordinator alert would belong to T24.
 - **T14, overlapping proposals:** quantities of live proposals count as already promised to their target, so two proposals never rely on the same need.
 - **T15, claim already done:** if the claim was delivered, expired or moved before the answer, the proposal becomes SUPERSEDED and the caller gets 409 PROPOSAL_CLOSED.
-- **T16, Bedrock mode:** the CDK context defaults to `bedrockMode=free` (Nova Lite in us-east-1) and `aiAvailable=true`. If Bedrock does not answer, every proposal falls back to the template.
+- **T16, where Bedrock runs:** Nova Lite is called in ap-southeast-2, the only Region the account allows. `bedrockMode` is gone. If Bedrock does not answer, every proposal falls back to the template.
 - **T16, time limit:** the 10 seconds cover all claims of one reconcile run together, not each claim. Later claims use the template once the time is spent.
 - **T16, kill switch:** the stack does not create the SSM parameter `/blanketrun/ai_enabled`, so a deploy can never switch AI back on. While it does not exist, AI is on. The operator switches AI off by creating it: `aws ssm put-parameter --name /blanketrun/ai_enabled --value false --type String --overwrite`. If it cannot be read for any other reason, AI counts as off.
 - **CORS:** the deployed web app's address is the CDK context value `webOrigin`. `http://localhost:5173` stays allowed, so the local web app can use the deployed API.

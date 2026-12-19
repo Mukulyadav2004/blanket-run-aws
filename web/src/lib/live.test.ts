@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { eventsConfig, listen } from './live'
 
-const CONFIG = { url: 'https://abc.appsync-api.ap-south-1.amazonaws.com/event', key: 'da2-test' }
+const CONFIG = { url: 'https://abc.appsync-api.ap-southeast-2.amazonaws.com/event', key: 'da2-test' }
 
 class FakeSocket {
   sent: Record<string, unknown>[] = []
@@ -48,11 +48,11 @@ test('live updates need both the address and the key', () => {
 test('it connects as AppSync Events expects, and is live only once subscribed', () => {
   const { sockets, statuses, onChange } = start()
   const socket = sockets[0]!
-  expect(socket.url).toBe('wss://abc.appsync-realtime-api.ap-south-1.amazonaws.com/event/realtime')
+  expect(socket.url).toBe('wss://abc.appsync-realtime-api.ap-southeast-2.amazonaws.com/event/realtime')
   expect(socket.protocols[0]).toBe('aws-appsync-event-ws')
   const header = socket.protocols[1]!.replace('header-', '')
   expect(header).toMatch(/^[A-Za-z0-9_-]+$/)
-  const authorization = { host: 'abc.appsync-api.ap-south-1.amazonaws.com', 'x-api-key': 'da2-test' }
+  const authorization = { host: 'abc.appsync-api.ap-southeast-2.amazonaws.com', 'x-api-key': 'da2-test' }
   expect(JSON.parse(atob(header.replace(/-/g, '+').replace(/_/g, '/')))).toEqual(authorization)
 
   socket.onopen()
