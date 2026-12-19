@@ -87,7 +87,7 @@ Reload the page. The board opens.
 - The badge in the header says **Live**, not "Polling".
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
 - In the judge console, "Run the storm" passes all its checks.
-- "Play the whole story" reaches the end. It takes about two minutes.
+- "Play the whole story" reaches the end. It takes about a minute and a half.
 - Maya's question says "Written by AI". "Standard message" means that the AI did not answer. Everything else works anyway.
 
 ## Deploying again

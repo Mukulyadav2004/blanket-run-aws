@@ -29,6 +29,7 @@ install_error_handlers(app)
 
 SID_ALPHABET = string.ascii_lowercase + string.digits
 MAX_CLAIM_QTY = 1000
+STORY_PICKUP_LEASE_S = 20  # the story waits for this timer, so it is shorter than a visitor's own
 MAX_NEED_QTY = 10_000
 SEVERITIES = ("NORMAL", "CRITICAL")
 CAUSES = (MUNICIPAL_VAN,)  # why a need changed, when the judge console simulates it
@@ -75,7 +76,7 @@ def create_claim(sid: str):
         "actor": actor,
         "idem_key": app.current_event.headers.get("idempotency-key"),
         "body": claim_body,
-        "pickup_lease_s": int(meta["pickup_lease_s"]),
+        "pickup_lease_s": STORY_PICKUP_LEASE_S if body.get("story") is True else int(meta["pickup_lease_s"]),
         "ttl": int(meta["ttl"]),
         "simulated": simulated,
     }

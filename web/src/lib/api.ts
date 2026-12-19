@@ -93,6 +93,8 @@ export interface NewClaim {
   qty: number
   /** Made by the judge console, so it is tagged everywhere. */
   simulated?: boolean
+  /** Made by the story, which gives it a shorter pickup time. */
+  story?: boolean
 }
 
 export interface NeedEdit {

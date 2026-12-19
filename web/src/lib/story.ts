@@ -95,16 +95,16 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
   })
   await sleep(8000)
 
+  const leaseLeft = (c: Claim) => (Date.parse(c.lease_expires_at!) - Date.parse(c.created_at)) / 1000
   show(NO_SHOW)
   const claim = await abandoned()
   await look()
   const held = amount(claim.qty, claim.sku)
   say({
     step: 2,
-    text: `Rohit claims ${held} and never comes. They’re held for one minute, then others can have them.`,
+    text: `Rohit claims ${held} and never comes. They’re held for ${leaseLeft(claim)} seconds. This is a real AWS Step Functions timer, not an animation.`,
     until: Date.parse(claim.lease_expires_at!),
   })
-  const leaseLeft = (c: Claim) => (Date.parse(c.lease_expires_at!) - Date.parse(c.created_at)) / 1000
   await waitFor(
     (b) => b.claims.find((c) => c.claim_id === claim.claim_id && c.status === 'EXPIRED'),
     leaseLeft(claim) + 45,
@@ -170,7 +170,7 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
     const plan = noShowClaim(before)
     if (!plan) throw new ApiError('NOTHING_LEFT', 'There is nothing left for Rohit to claim.')
     try {
-      return (await api.claim(sid, NO_SHOW, plan, once('no-show'))).claim
+      return (await api.claim(sid, NO_SHOW, { ...plan, story: true }, once('no-show'))).claim
     } catch (error) {
       // The other page was first, and saw the board a moment earlier.
       const theirs = codeOf(error) === 'KEY_REUSED' && latestNoShow(await look())

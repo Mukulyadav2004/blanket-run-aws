@@ -6,6 +6,9 @@ import { isFresh, playStory, STEPS, type Caption } from '../lib/story'
 import { countdown, useClock } from '../lib/time'
 import { Button } from './ui'
 
+/** A second tap that comes this soon was meant for Play, whose place Stop has just taken. */
+const DOUBLE_TAP_MS = 600
+
 type Phase = 'idle' | 'playing' | 'done' | 'failed'
 const CHAPTERS = ['Everyone at once', 'A pickup nobody makes', 'A van gets there first', 'Maya’s answer', 'Delivered']
 
@@ -17,11 +20,13 @@ export function Story() {
   const look = useRef(refresh)
   look.current = refresh
   const [flight] = useState(singleFlight)
+  const startedAt = useRef(0)
   useEffect(() => flight.stop, [flight])
 
   const play = useCallback(async () => {
     const signal = flight.start()
     if (!signal) return // already playing
+    startedAt.current = Date.now()
     const check = () => signal.throwIfAborted()
     setPhase('playing')
     setCaption({ step: 1, text: 'Getting ready…' })
@@ -57,6 +62,7 @@ export function Story() {
   }, [sid, setActor, flight])
 
   const close = () => {
+    if (phase === 'playing' && Date.now() - startedAt.current < DOUBLE_TAP_MS) return
     flight.stop()
     setPhase('idle')
   }
@@ -66,7 +72,7 @@ export function Story() {
       <div className="border-b border-rise">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <p className="text-mist">
-            New here? Watch one evening in two minutes.
+            New here? Watch one evening in a minute and a half.
             {!isFresh(board) && ' It starts this board over.'}
           </p>
           <Button className="w-full sm:w-auto" onClick={play}>

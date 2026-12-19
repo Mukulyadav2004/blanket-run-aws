@@ -17,7 +17,11 @@ export function App() {
   return (
     <ErrorBoundary what="Blanket Run">
       <SessionProvider
-        loading={<FullPage title="Laying out tonight’s board…" />}
+        loading={
+          <FullPage title="Laying out tonight’s board…">
+            <Button disabled>Loading…</Button>
+          </FullPage>
+        }
         failed={(message, retry) => (
           <FullPage title="We couldn’t open the board">
             <p className="mb-4 text-mist">{message}</p>

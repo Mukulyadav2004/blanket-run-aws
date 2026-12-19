@@ -96,7 +96,7 @@ function theatre({ used = false, expires = true, viewerAnswers = '' } = {}) {
 }
 
 test('a fresh board plays storm, abandoned pickup, van, accept and delivery, each on the right screen', async () => {
-  const { play, log, said } = theatre()
+  const { play, log, said, api } = theatre()
   await play()
   expect(log).toEqual([
     'show judge', 'storm', 'show vol:rohit', 'claim', 'show desk:a', 'van', 'show vol:maya', 'accept', 'deliver',
@@ -104,6 +104,8 @@ test('a fresh board plays storm, abandoned pickup, van, accept and delivery, eac
   ])
   expect([...new Set(said.map((c) => c.step))]).toEqual([1, 2, 3, 4, 5])
   expect(said.at(-1)!.text).toContain('15 blankets delivered to Shelter B')
+  expect(said.find((c) => c.step === 2)!.text).toContain('This is a real AWS Step Functions timer, not an animation.')
+  expect(api.claim.mock.calls[0]![2]).toMatchObject({ simulated: true, story: true })
 })
 
 test('the last words wait until no pickup timer is running', async () => {

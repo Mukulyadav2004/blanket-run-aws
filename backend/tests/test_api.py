@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -238,3 +239,14 @@ def test_a_reset_starts_a_new_round_once_per_key(session):
     assert reset("k1") == second  # a repeated request leaves the new round alone
     assert len(call("GET", "/sessions/abcd1234/board")[1]["claims"]) == 2
     assert len({first, second, reset("k2"), reset(), reset()}) == 5
+
+
+def test_only_the_storys_claim_has_a_short_pickup_time(session):
+    def lease_s(key, **extra):
+        status, created, _ = claim(key=key, **extra)
+        assert status == 201
+        start, end = (datetime.fromisoformat(created["claim"][name]) for name in ("created_at", "lease_expires_at"))
+        return (end - start).total_seconds()
+
+    assert lease_s("k1", story=True) == 20
+    assert lease_s("k2") == lease_s("k3", story="yes") == 60
