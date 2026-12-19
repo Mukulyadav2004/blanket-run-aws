@@ -40,10 +40,13 @@ export function useSession(): SessionState {
   return state
 }
 
+/** The session a shared link names with ?s=. The bare address names none, and then the visitor gets an own one. */
+export const sharedSession = (): string | null => readParam('s') || null
+
 // One session per page load, even if React mounts the provider twice.
 let creating: Promise<string> | null = null
 
-function ownSession(): Promise<string> {
+export function ownSession(): Promise<string> {
   creating ??= api.createSession().then(({ sid }) => {
     writeParam('s', sid)
     return sid
@@ -60,7 +63,7 @@ interface Fallbacks {
 }
 
 export function SessionProvider({ children, loading, failed, missing }: Fallbacks) {
-  const [sid, setSid] = useState(() => readParam('s'))
+  const [sid, setSid] = useState(sharedSession)
   const [actor, setActorState] = useState(() => actorFrom(readParam('as')))
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState<unknown>(null)
