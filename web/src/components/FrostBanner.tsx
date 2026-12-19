@@ -25,6 +25,7 @@ export function FrostBanner() {
         <div className="flex-1 leading-tight">
           <p className="text-lg font-bold sm:text-2xl">{title}</p>
           <p className={known ? 'hidden sm:block' : ''}>{detail}</p>
+          {known && <p className="sm:hidden">Code Frost: 10 °C or below</p>}
         </div>
         {known && (
           <a href="https://open-meteo.com/" className="text-sm underline underline-offset-4" rel="noreferrer" target="_blank">

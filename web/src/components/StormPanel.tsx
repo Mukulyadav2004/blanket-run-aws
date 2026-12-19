@@ -4,6 +4,7 @@ import type { StormReport } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import { Button, Empty, Notice, Panel, PoweredBy, SimulatedTag } from './ui'
 
+/** Six checks of the storm itself. The ledger's own invariants are shown as one more. */
 const STORM_CHECKS = 6
 
 export function StormPanel() {
@@ -29,7 +30,7 @@ export function StormPanel() {
       </Button>
       <div className="mt-4" aria-live="polite">
         {outcome?.problem && <Notice problem>{outcome.text}</Notice>}
-        {report ? <Report report={report} /> : !outcome && <Empty>The result and its six checks show up here.</Empty>}
+        {report ? <Report report={report} /> : !outcome && <Empty>The result and its seven checks show up here.</Empty>}
       </div>
       <PoweredBy>Guarded by DynamoDB transactions</PoweredBy>
     </Panel>
