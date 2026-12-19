@@ -156,7 +156,7 @@ export function Settings() {
           <p className="text-mist">
             Code always decides who goes where. With this off, or if the AI is slow or wrong, a standard message is used.
           </p>
-          <p className="text-sm text-mist">Amazon Bedrock (Nova)</p>
+          <p className="text-sm text-mist">Each question says who wrote it.</p>
         </div>
         <Switch
           on={on}

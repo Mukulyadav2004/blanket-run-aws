@@ -15,6 +15,8 @@ from aws_lambda_powertools.utilities import parameters
 from blanketrun.common.topology import BEDROCK_REGION, GROQ_KEY_PARAMETER, GROQ_MODEL, NOVA_MODEL
 
 GROQ_URL = "https://api.groq.com/openai/v1"
+# Provider -> the decision_source of a proposal it worded.
+SOURCES = {"bedrock": "BEDROCK_NOVA", "groq": "GROQ_LLAMA"}
 CONNECT_SECONDS, READ_SECONDS = 3, 8
 
 

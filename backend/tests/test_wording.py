@@ -92,8 +92,10 @@ def reasons(monkeypatch):
             return False
 
         def add_dimension(self, name, value):
-            assert name == "reason"
-            counted.append(value)
+            if name == "reason":
+                counted.append(value)
+            else:
+                assert (name, value) == ("provider", "bedrock")
 
     monkeypatch.setattr(wording, "single_metric", lambda name, **_: Metric())
     return counted

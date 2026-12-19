@@ -75,7 +75,7 @@ def plan_reroute(
                 raise Rejected("kill_switch", "AI is switched off")
             answer = _within(seconds, lambda: _ask(options, sku, qty, source_name, code_frost))
             _check(answer, options, qty, shelter_names - {source_name})
-            return Plan(answer.choice, answer.rationale, answer.volunteer_message, "BEDROCK_NOVA")
+            return Plan(answer.choice, answer.rationale, answer.volunteer_message, llm.SOURCES[llm.provider()])
         except Exception as error:
             _count_fallback(error)
     return template_plan(options, sku)
@@ -89,6 +89,7 @@ def _count_fallback(error: Exception) -> None:
     logger.warning("AI wording not used", extra={"reason": reason, "detail": f"{type(error).__name__}: {error}"})
     with single_metric(name="AiFallback", unit=MetricUnit.Count, value=1, namespace="BlanketRun") as metric:
         metric.add_dimension("reason", reason)
+        metric.add_dimension("provider", llm.provider())
 
 
 def template_plan(options: list[Option], sku: str) -> Plan:

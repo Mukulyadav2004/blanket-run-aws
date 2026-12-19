@@ -73,7 +73,7 @@ Reload the page. The board opens.
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
 - In the judge console, "Run the storm" passes all its checks.
 - "Play the whole story" reaches the end. It takes about two minutes.
-- Maya's question says "Written by Nova AI". "Standard message" means that the AI did not answer. Everything else works anyway.
+- Maya's question says "Written by AI (Llama on Groq)", or "Written by Nova AI" with Bedrock. "Standard message" means that the AI did not answer. Everything else works anyway.
 
 ## Deploying again
 
