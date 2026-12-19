@@ -3,6 +3,12 @@ import { shelterOf, viewOf, type View } from '../lib/persona'
 import { useSession } from '../lib/session'
 import { Tag } from './ui'
 
+const CONNECTION = {
+  connecting: { label: 'Connecting…', dot: 'animate-pulse bg-mist', title: 'Setting up live updates' },
+  live: { label: 'Live', dot: 'bg-paper', title: 'Changes show up at once' },
+  polling: { label: 'Polling', dot: 'border border-mist', title: 'This page checks for changes every 3 seconds' },
+}
+
 const TABS: { view: View; label: string }[] = [
   { view: 'volunteer', label: 'Volunteer' },
   { view: 'desk', label: 'Shelter desk' },
@@ -13,7 +19,8 @@ const TABS: { view: View; label: string }[] = [
 const lastUsed: Record<View, string> = { volunteer: 'vol:maya', desk: 'desk:a', judge: 'judge' }
 
 export function Header() {
-  const { actor, offline, live, board } = useSession()
+  const { actor, offline, connection, board } = useSession()
+  const { label, dot, title } = CONNECTION[connection]
   const known = knownActor(actor, board.volunteers, board.shelters)
   useEffect(() => {
     if (known) lastUsed[viewOf(actor)] = actor
@@ -33,10 +40,10 @@ export function Header() {
         ) : (
           <span
             className="flex items-center gap-1.5 text-sm text-mist"
-            title={live ? 'Changes show up at once' : 'This page checks for changes every 3 seconds'}
+            title={title}
           >
-            <i className={`size-2 rounded-full ${live ? 'bg-paper' : 'border border-mist'}`} />
-            {live ? 'Live' : 'Polling'}
+            <i className={`size-2 rounded-full ${dot}`} />
+            {label}
           </span>
         )}
         <div className="hidden md:block">

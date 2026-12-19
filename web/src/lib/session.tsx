@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api, plainMessage } from './api'
 import { isFromEarlier } from './board'
-import { eventsConfig, listen } from './live'
+import { eventsConfig, listen, type Connection } from './live'
 import { actorFrom, readParam, writeParam } from './persona'
 import type { Board } from './types'
 
@@ -20,8 +20,8 @@ interface SessionState {
   refresh: () => Promise<Board>
   /** The last poll failed. The board shown may be behind. */
   offline: boolean
-  /** Changes arrive by themselves. Otherwise the page polls. */
-  live: boolean
+  /** How the page hears about changes. */
+  connection: Connection
   /** This board is from earlier, and the visitor has not said yet what to do with it. */
   earlier: boolean
   /** Go on with this old board. */
@@ -68,7 +68,8 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
-  const [live, setLive] = useState(false)
+  const [connection, setConnection] = useState<Connection>(() => (eventsConfig() ? 'connecting' : 'polling'))
+  const live = connection === 'live'
   const [kept, setKept] = useState<string | null>(null)
   const clockOffset = useRef(-Infinity)
   const latest = useRef(0)
@@ -100,7 +101,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
     if (!sid || !config) return
     let gathering: ReturnType<typeof setTimeout> | undefined
     const stop = listen(config, sid, {
-      onStatus: setLive,
+      onStatus: (connected) => setConnection(connected ? 'live' : 'polling'),
       onChange: () => {
         gathering ??= setTimeout(() => {
           gathering = undefined
@@ -111,7 +112,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
     return () => {
       stop()
       clearTimeout(gathering)
-      setLive(false)
+      setConnection('connecting')
     }
   }, [sid])
 
@@ -166,14 +167,14 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
             setActor,
             refresh: load,
             offline: error !== null,
-            live,
+            connection,
             earlier: kept !== sid && isFromEarlier(board),
             keepBoard,
             startFresh,
             clockOffset: clockOffset.current,
           }
         : null,
-    [sid, board, actor, setActor, load, error, live, kept, keepBoard, startFresh],
+    [sid, board, actor, setActor, load, error, connection, kept, keepBoard, startFresh],
   )
 
   if (error instanceof ApiError && error.code === 'SESSION_NOT_FOUND') {

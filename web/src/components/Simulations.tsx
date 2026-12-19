@@ -125,6 +125,7 @@ export function ColdNight() {
         <Switch
           on={on}
           labelledBy="cold-label"
+          busy={busy === 'cold-wave'}
           disabled={busy !== null}
           onClick={() =>
             run('cold-wave', async () => {
@@ -161,6 +162,7 @@ export function Settings() {
         <Switch
           on={on}
           labelledBy="ai-label"
+          busy={busy === 'ai'}
           disabled={busy !== null}
           onClick={() =>
             run('ai', async () => {

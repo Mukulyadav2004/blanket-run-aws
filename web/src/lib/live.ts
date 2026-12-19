@@ -25,6 +25,9 @@ interface Listener {
   onStatus: (live: boolean) => void
 }
 
+/** Connecting only at first. After that, the page either hears of changes at once or polls. */
+export type Connection = 'connecting' | 'live' | 'polling'
+
 type Open = (url: string, protocols: string[]) => WebSocket
 
 /** Listen to one session until the returned function is called. Reconnects by itself. */

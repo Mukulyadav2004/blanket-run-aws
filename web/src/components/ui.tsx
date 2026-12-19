@@ -26,21 +26,30 @@ export function Button({ look = 'main', busy = false, className = '', disabled, 
   )
 }
 
-/** An on/off setting. `labelledBy` is the id of the text that names it. */
-export function Switch({ on, labelledBy, ...rest }: { on: boolean; labelledBy: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+interface SwitchProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  on: boolean
+  /** The id of the text that names it. */
+  labelledBy: string
+  busy?: boolean
+}
+
+/** An on/off setting. */
+export function Switch({ on, labelledBy, busy = false, disabled, ...rest }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-labelledby={labelledBy}
+      aria-busy={busy}
+      disabled={disabled || busy}
       className="flex min-h-12 items-center gap-3 justify-self-start rounded-[10px] px-1 font-semibold"
       {...rest}
     >
-      <span className={`flex h-7 w-12 rounded-full p-1 transition-colors ${on ? 'bg-paper' : 'bg-line'}`}>
+      <span className={`flex h-7 w-12 rounded-full p-1 transition-colors ${on ? 'bg-paper' : 'bg-line'} ${busy ? 'animate-pulse' : ''}`}>
         <span className={`size-5 rounded-full transition-transform ${on ? 'translate-x-5 bg-night' : 'bg-mist'}`} />
       </span>
-      <span className="w-7 text-left">{on ? 'On' : 'Off'}</span>
+      <span className="w-16 text-left">{busy ? 'Saving…' : on ? 'On' : 'Off'}</span>
     </button>
   )
 }
