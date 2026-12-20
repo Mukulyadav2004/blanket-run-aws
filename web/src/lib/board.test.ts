@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bestStock, isFromEarlier, isOpen, isStale, noShowClaim, openNeeds, sheltersInNeed } from './board'
+import { bestStock, isFromEarlier, isOpen, isStale, noShowClaim, openNeeds, sheltersInNeed, stormKey } from './board'
 import type { Board, Need, Reroute, Shelter } from './types'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -60,4 +60,11 @@ test('a board is from earlier once nobody has touched it for 30 minutes', () => 
   const board = (last_activity_at: string) => ({ server_time: '2026-12-18T12:00:00Z', last_activity_at }) as Board
   expect(isFromEarlier(board('2026-12-18T11:30:00Z'))).toBe(false)
   expect(isFromEarlier(board('2026-12-18T11:29:59Z'))).toBe(true)
+})
+
+test('a storm has one key until its report is there, and every round and every further storm has its own', () => {
+  const board = (round_id: string, run_id?: string) => ({ round_id, storm: run_id ? { run_id } : null }) as Board
+  expect(stormKey(board('r1'))).toBe(stormKey(board('r1')))
+  const keys = [board('r1'), board('r2'), board('r1', 'run1'), board('r1', 'run2')].map(stormKey)
+  expect(new Set(keys).size).toBe(4)
 })

@@ -1,5 +1,5 @@
 import { ApiError, api as realApi } from './api'
-import { isOpen, latestNoShow, NO_SHOW, noShowClaim } from './board'
+import { isOpen, latestNoShow, NO_SHOW, noShowClaim, stormKey } from './board'
 import { findNeed, vanArrived } from './needs'
 import type { Board, Claim, Reroute } from './types'
 import { amount, hubName, shelterName, volunteerName } from './words'
@@ -90,7 +90,7 @@ export async function playStory({ sid, look: lookNow, show, say, sleep, signal, 
 
   say({ step: 1, text: 'A cold night. 45 volunteers reach for the same 10 blankets, all at once.' })
   await sleep(4000)
-  const storm = await api.storm(sid, once('storm'))
+  const storm = await api.storm(sid, { idempotencyKey: stormKey(board), signal })
   board = await look()
   if (!storm.passed) {
     throw new ApiError('STORM_FAILED', 'Something didn’t add up this time. The failed check is marked below.')

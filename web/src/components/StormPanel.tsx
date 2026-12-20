@@ -1,4 +1,5 @@
 import { API_URL, api, runsOnAws } from '../lib/api'
+import { stormKey } from '../lib/board'
 import { useSession } from '../lib/session'
 import type { StormReport } from '../lib/types'
 import { useAction } from '../lib/useAction'
@@ -22,7 +23,7 @@ export function StormPanel() {
         disabled={busy !== null}
         onClick={() =>
           run('storm', async () => {
-            await api.storm(sid)
+            await api.storm(sid, { idempotencyKey: stormKey(board) })
           })
         }
       >

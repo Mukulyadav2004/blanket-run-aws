@@ -28,10 +28,13 @@ interface Lock {
   setBusy: (name: string | null) => void
 }
 
-export function useLock(): Lock {
+const TAKEN = { current: true }
+
+/** While it is `taken` by something outside these panels, nothing in them can start. */
+export function useLock(taken: string | null = null): Lock {
   const held = useRef(false)
   const [busy, setBusy] = useState<string | null>(null)
-  return useMemo(() => ({ held, busy, setBusy }), [busy])
+  return useMemo(() => ({ held: taken ? TAKEN : held, busy: busy ?? taken, setBusy }), [busy, taken])
 }
 
 /** Panels below this provider share one lock: while one of them is busy, the others wait. */

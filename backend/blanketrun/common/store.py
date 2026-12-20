@@ -9,6 +9,8 @@ from boto3.dynamodb.conditions import Key
 from boto3.dynamodb.types import TypeSerializer
 from botocore.config import Config
 
+from blanketrun.storm.ids import is_storm_place
+
 # The storm uses one connection per thread.
 CLIENT_CONFIG = Config(max_pool_connections=64, retries={"mode": "standard", "max_attempts": 3})
 
@@ -101,7 +103,11 @@ def write_items(table, items: list[dict]) -> None:
 
 
 def replace_session(table, sid: str, items: list[dict]) -> None:
-    """Put a session back to these items. META is overwritten, never missing, so open pages keep working."""
+    """Put a session back to these items. META is overwritten, never missing, so open pages keep working.
+
+    A storm may still be running. Once its hub is gone it cannot claim any more, so the second look finds the
+    last claims that it made in between.
+    """
     kept = {item["SK"] for item in items}
     leftovers = [{"PK": old["PK"], "SK": old["SK"]} for old in load_session(table, sid) if old["SK"] not in kept]
     with table.batch_writer() as batch:
@@ -109,3 +115,7 @@ def replace_session(table, sid: str, items: list[dict]) -> None:
             batch.delete_item(Key=key)
         for item in items:
             batch.put_item(Item=item)
+    with table.batch_writer() as batch:
+        for late in load_session(table, sid):
+            if is_storm_place(late.get("hub_id", "")):
+                batch.delete_item(Key={"PK": late["PK"], "SK": late["SK"]})

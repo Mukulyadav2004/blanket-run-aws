@@ -28,6 +28,9 @@ interface SessionState {
   keepBoard: () => void
   /** Leave this board as it is, and open a new one. */
   startFresh: () => void
+  /** The story is playing. Until it ends, nobody else starts anything from the judge view. */
+  playing: boolean
+  setPlaying: (playing: boolean) => void
   /** Server time minus this device's time. */
   clockOffset: number
 }
@@ -70,6 +73,7 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
   const [attempt, setAttempt] = useState(0)
   const [connection, setConnection] = useState<Connection>(() => (eventsConfig() ? 'connecting' : 'polling'))
   const live = connection === 'live'
+  const [playing, setPlaying] = useState(false)
   const [kept, setKept] = useState<string | null>(null)
   const clockOffset = useRef(-Infinity)
   const latest = useRef(0)
@@ -171,10 +175,12 @@ export function SessionProvider({ children, loading, failed, missing }: Fallback
             earlier: kept !== sid && isFromEarlier(board),
             keepBoard,
             startFresh,
+            playing,
+            setPlaying,
             clockOffset: clockOffset.current,
           }
         : null,
-    [sid, board, actor, setActor, load, error, connection, kept, keepBoard, startFresh],
+    [sid, board, actor, setActor, load, error, connection, kept, keepBoard, startFresh, playing],
   )
 
   if (error instanceof ApiError && error.code === 'SESSION_NOT_FOUND') {

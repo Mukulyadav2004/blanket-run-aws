@@ -17,6 +17,12 @@ export const isOpen = (reroute: Reroute, now: number) =>
 export const openReroute = (board: Board, claim: Claim, now: number) =>
   board.reroutes.find((r) => r.claim_id === claim.claim_id && isOpen(r, now))
 
+/**
+ * The key for the next storm on this board. The story and the judge console both use it, on every page: whoever
+ * asks while that storm is running gets its result, not a second storm. After the report, the next storm has a new key.
+ */
+export const stormKey = (board: Board) => `storm-${board.round_id}-${board.storm?.run_id ?? 'first'}`
+
 const isStorm = (id: string) => id.startsWith('storm-')
 
 /** The hub with the most of this item. Storm hubs belong to the storm only. */

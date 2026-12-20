@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { ApiError, type NeedEdit, type Once } from './api'
+import { stormKey } from './board'
 import { playStory, type Caption } from './story'
 import type { Board } from './types'
 
@@ -156,6 +157,20 @@ test('a story played again after a stop joins the storm that is still running', 
   await again.play()
   // The key depends on the round only, so the server sees the same request.
   expect(again.api.storm.mock.calls[0]![1]!.idempotencyKey).toBe(first![1]!.idempotencyKey)
+})
+
+test('a whole story runs one storm, also if “Run the storm” is tapped on the judge console at the same time', async () => {
+  for (const used of [false, true]) {
+    const { play, log, api, board } = theatre({ used })
+    const storm = api.storm.getMockImplementation()!
+    api.storm.mockImplementationOnce(async (sid, once) => {
+      const [first] = await Promise.all([storm(sid, once), storm(sid, { idempotencyKey: stormKey(board) })])
+      return first
+    })
+    await play()
+    expect(log.filter((entry) => entry === 'storm')).toHaveLength(1)
+    expect(api.storm).toHaveBeenCalledTimes(1)
+  }
 })
 
 test('it stops when another page starts the board over', async () => {

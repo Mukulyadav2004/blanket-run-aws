@@ -14,7 +14,7 @@ const CHAPTERS = ['Everyone at once', 'A pickup nobody makes', 'A van gets there
 
 /** A bar under the header that plays the demo on this board. While it plays, it stays in sight as you scroll. */
 export function Story() {
-  const { sid, board, refresh, setActor } = useSession()
+  const { sid, board, refresh, setActor, setPlaying } = useSession()
   const [phase, setPhase] = useState<Phase>('idle')
   const [caption, setCaption] = useState<Caption>({ step: 1, text: '' })
   const [played, setPlayed] = useState('')
@@ -24,6 +24,7 @@ export function Story() {
   const [flight] = useState(singleFlight)
   const startedAt = useRef(0)
   useEffect(() => flight.stop, [flight])
+  useEffect(() => setPlaying(phase === 'playing'), [phase, setPlaying])
 
   const play = useCallback(async () => {
     const signal = flight.start()
