@@ -5,6 +5,7 @@ from datetime import datetime
 from blanketrun.api.best_shelter import add_best_shelter
 from blanketrun.api.events import build_events
 from blanketrun.api.tally import build_tally
+from blanketrun.common.invariants import check, score
 from blanketrun.common.store import public_row
 from blanketrun.common.timefmt import iso
 from blanketrun.common.weather import session_weather
@@ -72,6 +73,7 @@ def build_board(sid: str, items: list[dict], now: datetime) -> dict | None:
     board["storm"] = public_row(max(storms, key=lambda storm: storm["SK"])) if storms else None
     board["events"] = build_events(items, board["volunteers"], board["server_time"])
     board["tally"] = build_tally(meta, items)
+    board["safety"] = {"checks": check(items), **score(items)}  # every storm counts, not only the latest
     for item in _without_old_storms(items):
         section = SECTIONS.get(item["entity_type"])
         if section is None:

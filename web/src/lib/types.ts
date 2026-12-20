@@ -122,6 +122,14 @@ export interface Tally {
   redirected: Figure
 }
 
+/** The server's ledger checks on this whole board, storms included. */
+export interface Safety {
+  checks: { invariant: number; ok: boolean; detail: string }[]
+  balance: { sku: string; started: number; available: number; claimed: number; delivered: number }[]
+  lost: number
+  double_claims: number
+}
+
 export interface Weather {
   city: string
   /** The coldest hour of the next 24, or null when the weather is unavailable. */
@@ -150,4 +158,6 @@ export interface Board {
   storm: StormReport | null
   events: LogEvent[]
   tally: Tally
+  /** Missing while the server is older than this page. */
+  safety?: Safety
 }

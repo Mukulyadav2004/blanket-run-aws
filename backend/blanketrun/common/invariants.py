@@ -25,14 +25,49 @@ def _compare(label: str, claimed: dict[tuple, int], recorded: dict[tuple, int]) 
     ]
 
 
+def _buckets(row: dict) -> dict[str, int]:
+    return {name: int(row[name]) for name in STOCK_BUCKETS}
+
+
+def _of_type(items: list[dict], entity_type: str) -> list[dict]:
+    return [item for item in items if item["entity_type"] == entity_type]
+
+
+def score(items: list[dict]) -> dict:
+    """The checks on stock in numbers, for people: where everything is, and how many items are lost or promised twice.
+
+    `lost` is above 0 exactly when the buckets of invariant 1 do not add up. `double_claims` counts items that claims
+    hold but no hub has set aside (invariant 3), and stock that went below zero.
+    """
+    stock = [(row, _buckets(row)) for row in _of_type(items, "HUB_STOCK")]
+    balance: dict[str, dict] = {}
+    for row, buckets in stock:
+        line = balance.setdefault(
+            row["sku"], {"sku": row["sku"], "started": 0, "available": 0, "claimed": 0, "delivered": 0}
+        )
+        line["started"] += int(row["total_qty"])
+        line["available"] += buckets["available_qty"]
+        line["claimed"] += buckets["reserved_qty"] + buckets["in_transit_qty"]
+        line["delivered"] += buckets["delivered_qty"]
+
+    set_aside = {(row["hub_id"], row["sku"]): b["reserved_qty"] + b["in_transit_qty"] for row, b in stock}
+    held = _sum_claims(_of_type(items, "CLAIM"), "hub_id", RESERVED_STATUSES | IN_TRANSIT_STATUSES)
+    promised_twice = sum(max(0, qty - set_aside.get(place, 0)) for place, qty in held.items())
+    return {
+        "balance": list(balance.values()),
+        "lost": sum(abs(sum(buckets.values()) - int(row["total_qty"])) for row, buckets in stock),
+        "double_claims": promised_twice + sum(max(0, -buckets["available_qty"]) for _, buckets in stock),
+    }
+
+
 def check(items: list[dict]) -> list[dict]:
-    stock = [i for i in items if i["entity_type"] == "HUB_STOCK"]
-    needs = [i for i in items if i["entity_type"] == "SHELTER_NEED"]
-    claims = [i for i in items if i["entity_type"] == "CLAIM"]
+    stock = _of_type(items, "HUB_STOCK")
+    needs = _of_type(items, "SHELTER_NEED")
+    claims = _of_type(items, "CLAIM")
 
     stock_errors = []
     for row in stock:
-        buckets = {name: int(row[name]) for name in STOCK_BUCKETS}
+        buckets = _buckets(row)
         where = f"{row['hub_id']}/{row['sku']}"
         if sum(buckets.values()) != int(row["total_qty"]):
             stock_errors.append(f"{where}: buckets sum to {sum(buckets.values())}, total_qty is {row['total_qty']}")

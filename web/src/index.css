@@ -12,6 +12,9 @@
   --color-mist: #aab6cf;
   --color-lamp: #ffb95e;
   --color-lamp-ink: #2a1a02;
+  /* Only for the verdicts of the ledger checks. */
+  --color-good: #7fd8a4;
+  --color-bad: #ff9a8d;
 
   --radius-box: 14px;
 }

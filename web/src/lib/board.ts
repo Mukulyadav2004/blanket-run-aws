@@ -45,7 +45,7 @@ export const openReroute = (board: Board, claim: Claim, now: number) =>
  */
 export const stormKey = (board: Board) => `storm-${board.round_id}-${board.storm?.run_id ?? 'first'}`
 
-const isStorm = (id: string) => id.startsWith('storm-')
+export const isStorm = (id: string) => id.startsWith('storm-')
 
 /** The hub with the most of this item. Storm hubs belong to the storm only. */
 export function bestStock(board: Board, sku: string): Stock | undefined {

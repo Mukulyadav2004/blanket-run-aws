@@ -40,19 +40,22 @@ interface Options extends Once {
   body?: unknown
 }
 
-async function request<T>(method: string, path: string, { actor, body, idempotencyKey, signal }: Options): Promise<T> {
+async function send(method: string, path: string, { actor, body, idempotencyKey, signal }: Options): Promise<Response> {
   const headers: Record<string, string> = { 'X-Actor': actor }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
-  let response: Response
   try {
     const payload = body === undefined ? undefined : JSON.stringify(body)
-    response = await fetch(API_URL + path, { method, headers, body: payload, signal })
+    return await fetch(API_URL + path, { method, headers, body: payload, signal })
   } catch {
     signal?.throwIfAborted()
     throw new ApiError('OFFLINE', 'Blanket Run can’t be reached right now. Check your connection and try again.')
   }
+}
+
+async function request<T>(method: string, path: string, options: Options): Promise<T> {
+  const response = await send(method, path, options)
   const answer = await response.json().catch(() => null)
   if (response.ok && answer) return answer as T
   if (response.status === 429) throw new ApiError('BUSY', 'Too many people at once. Try again in a moment.', {}, 1200)
@@ -62,6 +65,21 @@ async function request<T>(method: string, path: string, { actor, body, idempoten
     answer?.live ?? {},
     answer?.retry_after_ms,
   )
+}
+
+/** An answer exactly as the server gave it. */
+export interface Reply {
+  status: number
+  body: unknown
+  /** The server says that it did not do the work again. */
+  replayed: boolean
+}
+
+/** Send a request once and return whatever comes back. A refusal is an answer too. */
+export async function ask(method: string, path: string, options: Options): Promise<Reply> {
+  const response = await send(method, path, options)
+  const body: unknown = await response.json().catch(() => null)
+  return { status: response.status, body, replayed: response.headers.get('X-Idempotent-Replay') === 'true' }
 }
 
 /**

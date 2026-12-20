@@ -4,6 +4,7 @@ import { pause, singleFlight } from '../lib/flight'
 import { useSession } from '../lib/session'
 import { isFresh, playStory, STEPS, type Caption } from '../lib/story'
 import { countdown, useClock } from '../lib/time'
+import { Scoreboard } from './Scoreboard'
 import { Button } from './ui'
 
 /** A second tap that comes this soon was meant for Play, whose place Stop has just taken. */
@@ -112,6 +113,7 @@ export function Story() {
             {phase === 'failed' && 'The story stopped. '}
             {caption.text}
           </p>
+          {phase === 'done' && <Scoreboard board={board} />}
         </div>
         <div className={`flex items-center gap-2 sm:flex-row sm:gap-3 ${phase === 'playing' ? 'flex-col' : ''}`}>
           {phase === 'playing' && caption.until && <Left until={caption.until} />}

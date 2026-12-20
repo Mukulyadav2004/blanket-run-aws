@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from blanketrun.common.invariants import check
+from blanketrun.common.invariants import check, score
 from blanketrun.scenarios import pune_coldwave
 
 NOW = datetime(2026, 12, 18, 6, 0, 0, tzinfo=UTC)
@@ -54,3 +54,28 @@ def test_timestamps_and_ttl(items):
 
 def test_meta_names_its_scenario(items):
     assert items["META"]["scenario"] == "pune-coldwave"
+
+
+def test_score_of_the_seeded_evening(items):
+    assert score(list(items.values())) == {
+        "balance": [
+            {"sku": "BLANKET_WOOL", "started": 40, "available": 25, "claimed": 15, "delivered": 0},
+            {"sku": "JACKET_CHILD", "started": 12, "available": 12, "claimed": 0, "delivered": 0},
+        ],
+        "lost": 0,
+        "double_claims": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("sk", "changes", "lost", "double_claims", "broken"),
+    [
+        ("STOCK#alpha#BLANKET_WOOL", {"available_qty": 22}, 3, 0, [1]),
+        ("STOCK#alpha#JACKET_CHILD", {"available_qty": -1, "delivered_qty": 13}, 0, 1, [1]),
+        ("CLAIM#seed-maya", {"qty": 17}, 0, 2, [3, 4]),
+    ],
+)
+def test_the_score_is_bad_when_the_invariants_fail(items, sk, changes, lost, double_claims, broken):
+    items[sk].update(changes)
+    result = score(list(items.values()))
+    assert (result["lost"], result["double_claims"], failed(items)) == (lost, double_claims, broken)

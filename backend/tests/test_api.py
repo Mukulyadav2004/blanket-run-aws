@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from blanketrun.api import handler as api_handler
 from blanketrun.api.handler import handler
 from blanketrun.common.store import get_table
 from blanketrun.ledger.errors import Contention
@@ -250,3 +251,48 @@ def test_only_the_storys_claim_has_a_short_pickup_time(session):
 
     assert lease_s("k1", story=True) == 20
     assert lease_s("k2") == lease_s("k3", story="yes") == 60
+
+
+def test_the_board_carries_the_ledger_checks(session):
+    claim(qty=5)
+    safety = call("GET", "/sessions/abcd1234/board")[1]["safety"]
+    assert [(c["invariant"], c["ok"]) for c in safety["checks"]] == [(1, True), (2, True), (3, True), (4, True)]
+    blankets = next(line for line in safety["balance"] if line["sku"] == "BLANKET_WOOL")
+    assert blankets == {"sku": "BLANKET_WOOL", "started": 40, "available": 20, "claimed": 20, "delivered": 0}
+    assert (safety["lost"], safety["double_claims"]) == (0, 0)
+
+
+@pytest.mark.parametrize(("bad_reads", "lost"), [(1, 0), (2, 0), (3, 4)])
+def test_the_board_looks_again_before_it_says_that_stock_is_lost(session, monkeypatch, bad_reads, lost):
+    read, reads = api_handler.load_session, []
+
+    def half_a_transaction(table, sid):
+        items = read(table, sid)
+        reads.append(sid)
+        if len(reads) <= bad_reads:
+            next(i for i in items if i["SK"] == "STOCK#alpha#BLANKET_WOOL")["available_qty"] -= 4
+        return items
+
+    monkeypatch.setattr(api_handler, "load_session", half_a_transaction)
+    assert call("GET", "/sessions/abcd1234/board")[1]["safety"]["lost"] == lost
+    assert len(reads) == min(bad_reads + 1, 3)
+
+
+def test_999_blankets_are_refused_and_nothing_moves(session):
+    before = session()
+    status, error, _ = claim(qty=999, simulated=True)
+    assert (status, error["code"], error["live"]) == (409, "OUT_OF_STOCK", {"available_qty": 25})
+    after = session()
+    assert after.pop("META")["refused_simulated"] == 1
+    before.pop("META")
+    assert after == before
+
+
+def test_nobody_answers_for_another_volunteer(session):
+    call("PUT", "/sessions/abcd1234/shelters/a/needs/BLANKET_WOOL", '{"requested_qty":0}')
+    [reroute_id] = reconcile("abcd1234", "a", "BLANKET_WOOL")
+    before = session()
+    path = f"/sessions/abcd1234/reroutes/{reroute_id}/accept"
+    status, error = call("POST", path, headers={"x-actor": "vol:arjun"})
+    assert (status, error["code"]) == (403, "NOT_YOUR_CLAIM")
+    assert session() == before

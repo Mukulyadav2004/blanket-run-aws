@@ -11,6 +11,7 @@ from blanketrun.api.errors import ApiError, install_error_handlers, json_respons
 from blanketrun.api.events import MUNICIPAL_VAN
 from blanketrun.api.once import once, once_config
 from blanketrun.api.requests import id_field, int_field, json_body, require_owner, session_meta, volunteer
+from blanketrun.common.invariants import check
 from blanketrun.common.metrics import count, metrics
 from blanketrun.common.store import count_refused, get_table, load_session, replace_session, set_switch, write_items
 from blanketrun.common.timefmt import utc_now
@@ -53,10 +54,20 @@ def create_session():
 @app.get("/sessions/<sid>/board")
 @tracer.capture_method
 def get_board(sid: str):
-    board = build_board(sid, load_session(get_table(), sid), utc_now())
+    board = build_board(sid, _settled(sid), utc_now())
     if board is None:
         raise ApiError(404, "SESSION_NOT_FOUND", "This session does not exist or has expired.")
     return json_response(200, board)
+
+
+def _settled(sid: str) -> list[dict]:
+    """Read the session. A query can see half of a transaction that commits meanwhile, so look again before the board
+    says that something does not add up. A real error is still there the third time."""
+    for _ in range(3):
+        items = load_session(get_table(), sid)
+        if all(result["ok"] for result in check(items)):
+            break
+    return items
 
 
 @app.post("/sessions/<sid>/claims")
