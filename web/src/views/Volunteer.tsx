@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
+import { ExpiredClaim } from '../components/ExpiredClaim'
 import { Map } from '../components/Map'
 import { RerouteCard } from '../components/RerouteCard'
 import { ShelterHeading } from '../components/ShelterHeading'
 import { Button, Empty, Notice, SimulatedTag, Tag } from '../components/ui'
 import { api } from '../lib/api'
-import { bestStock, IN_FLIGHT, isOpen, openReroute, sheltersInNeed } from '../lib/board'
+import { bestStock, claimsOf, isOpen, openReroute, sheltersInNeed } from '../lib/board'
 import { claimRefused } from '../lib/refusal'
 import { useSession } from '../lib/session'
 import { countdown, useClock } from '../lib/time'
@@ -17,9 +18,7 @@ export function Volunteer() {
   const now = useClock() + clockOffset
   const { busy, outcome, run } = useAction()
 
-  const mine = board.claims.filter((c) => c.volunteer_id === actor)
-  const active = mine.filter((c) => IN_FLIGHT.includes(c.status))
-  const finished = mine.filter((c) => !IN_FLIGHT.includes(c.status)).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const { active, expired, delivered } = claimsOf(board, actor)
   const waiting = board.reroutes.filter((r) => r.volunteer_id === actor && isOpen(r, now))
   const waitingIds = waiting.map((r) => r.reroute_id).join()
   // The clock ticks twice a second. The map only needs to redraw when a proposal comes or goes.
@@ -70,7 +69,10 @@ export function Volunteer() {
             />
           )
         })}
-        {finished.length > 0 && <Finished board={board} claims={finished.slice(0, 3)} />}
+        {expired.map((claim) => (
+          <ExpiredClaim key={claim.claim_id} board={board} claim={claim} />
+        ))}
+        {delivered.length > 0 && <Delivered board={board} claims={delivered.slice(0, 3)} />}
       </section>
 
       <div className="md:sticky md:top-[calc(var(--story-bar,0px)+1rem)] md:col-start-2 md:row-span-2 md:row-start-1">
@@ -167,14 +169,12 @@ function Deadline({ left, label }: { left: number; label: string }) {
   )
 }
 
-function Finished({ board, claims }: { board: Board; claims: Claim[] }) {
+function Delivered({ board, claims }: { board: Board; claims: Claim[] }) {
   return (
-    <ul className="grid gap-1 px-1 text-mist" aria-label="Finished">
+    <ul className="grid gap-1 px-1 text-mist" aria-label="Delivered">
       {claims.map((claim) => (
         <li key={claim.claim_id}>
-          {claim.status === 'DELIVERED'
-            ? `✓ ${amount(claim.qty, claim.sku)} delivered to ${shelterName(board, claim.shelter_id)}`
-            : `${amount(claim.qty, claim.sku)} went back on the board, because the pickup time ran out`}
+          ✓ {amount(claim.qty, claim.sku)} delivered to {shelterName(board, claim.shelter_id)}
         </li>
       ))}
     </ul>

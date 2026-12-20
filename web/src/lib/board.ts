@@ -5,6 +5,28 @@ const STALE_MS = 4 * 3_600_000
 const EARLIER_MS = 30 * 60_000
 export const IN_FLIGHT = ['CLAIMED', 'PICKED_UP', 'OVERDUE']
 
+const newestFirst = (a: Claim, b: Claim) => b.created_at.localeCompare(a.created_at)
+
+/** What a volunteer sees of their claims. An expired claim stays, so nobody wonders where it went. */
+export function claimsOf(board: Board, volunteer: string): Record<'active' | 'expired' | 'delivered', Claim[]> {
+  const mine = board.claims.filter((c) => c.volunteer_id === volunteer)
+  const withStatus = (...statuses: string[]) => mine.filter((c) => statuses.includes(c.status))
+  return {
+    active: withStatus(...IN_FLIGHT),
+    expired: withStatus('EXPIRED').sort(newestFirst),
+    delivered: withStatus('DELIVERED').sort(newestFirst),
+  }
+}
+
+/** What is on the way to a shelter, then what was meant for it but never picked up. */
+export function claimsFor(board: Board, shelterId: string): Claim[] {
+  const theirs = board.claims.filter((c) => c.shelter_id === shelterId)
+  return [
+    ...theirs.filter((c) => IN_FLIGHT.includes(c.status)),
+    ...theirs.filter((c) => c.status === 'EXPIRED').sort(newestFirst),
+  ]
+}
+
 export const isStale = (shelter: Shelter, now: number) => now - Date.parse(shelter.need_updated_at) > STALE_MS
 
 /** Nobody has touched this board for a while, as when someone opens an old link. */
@@ -79,4 +101,4 @@ export function noShowClaim(board: Board): NewClaim | null {
 export const latestNoShow = (board: Board): Claim | undefined =>
   board.claims
     .filter((c) => c.volunteer_id === NO_SHOW && c.simulated)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+    .sort(newestFirst)[0]

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Empty, Notice, Panel, SimulatedTag, StaleTag, Tag } from '../components/ui'
-import { IN_FLIGHT, isStale, openReroute } from '../lib/board'
+import { claimsFor, isStale, openReroute } from '../lib/board'
 import { editNeed, findNeed, MOST_REQUESTED, needExactly, needMet, needMore, unchanged, type Change } from '../lib/needs'
 import { shelterOf } from '../lib/persona'
 import { useSession } from '../lib/session'
@@ -258,7 +258,7 @@ function Progress({ need }: { need: Need }) {
 }
 
 function Incoming({ board, shelterId, now }: { board: Board; shelterId: string; now: number }) {
-  const incoming = board.claims.filter((c) => c.shelter_id === shelterId && IN_FLIGHT.includes(c.status))
+  const incoming = claimsFor(board, shelterId)
   return (
     <Panel title="On the way to you">
       {incoming.length === 0 && <Empty>Nobody is bringing anything right now. You’ll see them here once they are.</Empty>}
@@ -270,6 +270,7 @@ function Incoming({ board, shelterId, now }: { board: Board; shelterId: string; 
                 {volunteerName(board, claim.volunteer_id)}, {amount(claim.qty, claim.sku)}
               </span>
               {claim.status === 'OVERDUE' && <Tag>Late</Tag>}
+              {claim.status === 'EXPIRED' && <Tag>Expired</Tag>}
               {claim.simulated && <SimulatedTag />}
             </div>
             <p className="text-mist">{progressOf(board, claim, now)}</p>
@@ -283,6 +284,7 @@ function Incoming({ board, shelterId, now }: { board: Board; shelterId: string; 
 function progressOf(board: Board, claim: Claim, now: number): string {
   const reroute = openReroute(board, claim, now)
   if (reroute) return `Asked to go to ${shelterName(board, reroute.to_shelter)} instead`
+  if (claim.status === 'EXPIRED') return 'Never picked up. You’re asking for them again.'
   if (claim.status === 'CLAIMED') return 'Hasn’t picked them up yet'
   return claim.rerouted_from ? `Coming from ${shelterName(board, claim.rerouted_from)}` : 'Picked up and on the way'
 }

@@ -1,7 +1,9 @@
 import pytest
 
+from blanketrun.api.board import build_board
 from blanketrun.common.invariants import check
 from blanketrun.common.store import get_table
+from blanketrun.common.timefmt import utc_now
 from blanketrun.lease.handler import handler
 from blanketrun.ledger import leases
 from blanketrun.ledger.claims import commit_claim
@@ -30,6 +32,15 @@ def audits(items):
 
 def assert_invariants(items):
     assert all(result["ok"] for result in check(list(items.values())))
+
+
+def test_an_expired_claim_stays_on_the_board_next_to_the_returned_stock(session, claim_id):
+    deadline("pickup_deadline", claim_id)
+    board = build_board(SID, list(session().values()), utc_now())
+    [claim] = [claim for claim in board["claims"] if claim["claim_id"] == claim_id]
+    assert (claim["status"], claim["qty"], claim["volunteer_id"]) == ("EXPIRED", 5, "vol:rohit")
+    [stock] = [row for row in board["stock"] if row["sku"] == "BLANKET_WOOL"]
+    assert (stock["available_qty"], stock["reserved_qty"]) == (25, 0)
 
 
 def test_missed_pickup_returns_the_stock_once(session, claim_id):
