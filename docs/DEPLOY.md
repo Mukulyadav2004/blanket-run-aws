@@ -88,7 +88,7 @@ Reload the page. The board opens.
 - The banner shows tonight's temperature. The first forecast can take up to half an hour after the first deploy. An alarm email about a missing forecast may arrive in that time.
 - In the judge console, "Run the storm" passes all its checks.
 - "Play the whole story" reaches the end. It takes about a minute and a half.
-- Maya's question says "Written by AI". "Standard message" means that the AI did not answer. Everything else works anyway.
+- Maya's question says "Message: Groq via Strands Agents". "Rule-based fallback" means that the AI did not answer. Everything else works anyway.
 
 ## Deploying again
 
@@ -129,7 +129,7 @@ Use `--value true` to switch it on again. A deploy never changes this switch.
 | `Unable to resolve AWS account`, `ExpiredToken` or `Could not load credentials` | `export AWS_PROFILE=blanketrun`, then `aws login --profile signin`. Try again. |
 | `This stack uses assets, so the toolkit stack must be deployed` | The bootstrap command from step 4 has not run for this account and Region. |
 | `make deploy` ends with `ROLLBACK_COMPLETE` | Open https://ap-southeast-2.console.aws.amazon.com/cloudformation/, choose `BlanketRunStack`, then **Events**. The oldest red line has the reason. Fix it and run `make deploy` again. If that refuses to start, delete the stack there first. |
-| Reroute questions say "Standard message" | Run `make llm-smoke` with the provider you deployed; it prints the reason. If you stored the Groq key after the deploy, the next question uses it. If you replaced a key, the old one can stay in use until the next `make deploy` that changes something, or until AWS restarts the function. |
+| Reroute questions say "Rule-based fallback" | Run `make llm-smoke` with the provider you deployed; it prints the reason. If you stored the Groq key after the deploy, the next question uses it. If you replaced a key, the old one can stay in use until the next `make deploy` that changes something, or until AWS restarts the function. |
 | The web app can't reach Blanket Run | Compare `WEB_ORIGIN` with the address bar, then run `make deploy` again. |
 | `AccessDenied` at the web address | The zip was packed by hand. Use `make web-zip`, which puts the files at the top of the zip. |
 

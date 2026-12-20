@@ -25,6 +25,11 @@ export const hubName = (board: Board, id: string) =>
 export const volunteerName = (board: Board, id: string) =>
   board.volunteers.find((v) => v.id === id)?.name ?? 'A simulated volunteer'
 
-/** Who worded a reroute question, for the pill on its card. */
-export const writtenBy = (source: Reroute['decision_source']) =>
-  source === 'DETERMINISTIC_FALLBACK' ? 'Standard message' : 'Written by AI'
+const ENGINES: Record<Reroute['decision_source'], string> = {
+  GROQ: 'Groq via Strands Agents',
+  BEDROCK_NOVA: 'Bedrock Nova',
+  DETERMINISTIC_FALLBACK: 'Rule-based fallback',
+}
+
+/** Which engine worded a reroute question, for the pill on its card. Code alone decides who goes where. */
+export const writtenBy = (source: Reroute['decision_source']) => ENGINES[source]

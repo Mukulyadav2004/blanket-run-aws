@@ -49,7 +49,7 @@ export function Header() {
         <div className="hidden md:block">
           <Tabs />
         </div>
-        <div className="ml-auto">
+        <div className="w-full sm:ml-auto sm:w-auto">
           <PersonaSwitcher />
         </div>
       </div>
@@ -83,13 +83,20 @@ export function Tabs({ stretch = false }: { stretch?: boolean }) {
 
 function PersonaSwitcher() {
   const { board, actor, setActor } = useSession()
+  return <PersonaSelect board={board} actor={actor} setActor={setActor} />
+}
+
+type Persona = Pick<ReturnType<typeof useSession>, 'board' | 'actor' | 'setActor'>
+
+/** There is no sign-in: whoever is chosen here is simulated, and the label says so. */
+export function PersonaSelect({ board, actor, setActor }: Persona) {
   return (
     <label className="flex items-center gap-2">
-      <span className="whitespace-nowrap text-mist">Acting as:</span>
+      <span className="text-sm whitespace-nowrap text-mist">Demo persona (SIMULATED)</span>
       <select
         value={actor}
         onChange={(event) => setActor(event.target.value)}
-        className="min-h-11 w-40 truncate rounded-[10px] border border-line bg-dusk px-2 font-semibold"
+        className="min-h-11 min-w-0 flex-1 truncate rounded-[10px] border border-line bg-dusk px-2 font-semibold sm:w-40 sm:flex-none"
       >
         <optgroup label="Volunteers">
           {board.volunteers.map((v) => (

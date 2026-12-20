@@ -34,7 +34,7 @@ export function RerouteCard({ board, claim, reroute, now, busy, onAccept, onDecl
         <span className="mr-1 font-semibold">
           {reroute.detour_km > 0 ? `About ${reroute.detour_km.toFixed(1)} km extra` : 'No extra distance'}
         </span>
-        <Tag>{writtenBy(reroute.decision_source)}</Tag>
+        <Tag>Message: {writtenBy(reroute.decision_source)}</Tag>
         {reroute.stale && <StaleTag />}
         {claim.simulated && <SimulatedTag />}
       </div>
