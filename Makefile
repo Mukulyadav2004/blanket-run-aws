@@ -6,7 +6,7 @@ CDK    ?= npx --yes aws-cdk@2
 REGION ?= ap-southeast-2
 export REGION
 
-.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip llm-smoke storm-http invariants verify
+.PHONY: setup build-lambda build-core build-ai test test-backend test-infra deploy local web web-env web-zip llm-smoke storm-http invariants verify preflight
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -91,3 +91,11 @@ invariants:
 	@$(PYTHON) scripts/invariants.py --sid "$(SID)" $(if $(LOCAL),--url http://localhost:$(or $(PORT),8787))
 
 verify: test
+
+# Before a recording or a deploy: the gate and a production build of the web app, as a green/red list. Never calls AWS.
+preflight:
+	@mkdir -p build; failed=0; \
+	for check in "bash scripts/gate.sh" "npm run build --prefix web"; do \
+		if $$check > build/preflight.log 2>&1; then echo "GREEN  $$check"; \
+		else echo "RED    $$check"; tail -n 20 build/preflight.log; failed=1; fi; \
+	done; exit $$failed

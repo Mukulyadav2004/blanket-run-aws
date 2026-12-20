@@ -55,6 +55,6 @@ Each task is self-contained: files + definition of done (DoD).
 - [x] T26 CloudWatch dashboard + DLQ + weather alarms.
 
 ## Block G: proof (Sunday, docs only)
-- [ ] T27 README: promise, "Judge this in 90 seconds", architecture, every claim next to its test, honest limits, AI tools used, setup.
-- [ ] T28 docs/correctness.md: invariant -> code -> test.
-- [ ] T29 make preflight: green/red table before recording.
+- [x] T27 README: promise, "Judge this in 90 seconds", architecture, every claim next to its test, honest limits, AI tools used, setup.
+- [x] T28 docs/correctness.md: invariant -> code -> test.
+- [x] T29 make preflight: green/red table before recording.
